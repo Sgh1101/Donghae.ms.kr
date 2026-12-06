@@ -45,10 +45,12 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
         title="공지 상세"
         right={<HeaderAction icon="chevron-back" label="뒤로" onPress={() => navigation.goBack()} />}
       >
-        <Card padded={false} style={styles.emptyCard}>
-          <Ionicons name="document-text-outline" size={iconSize.title} color={c.tertiaryText} />
-          <Text style={styles.emptyTitle}>공지를 찾을 수 없어요</Text>
-          <Text style={styles.emptyDescription}>목록으로 돌아가 다시 선택해 주세요.</Text>
+        <Card>
+          <View style={styles.emptyCard}>
+            <Ionicons name="document-text-outline" size={iconSize.title} color={c.tertiaryText} />
+            <Text style={styles.emptyTitle}>공지를 찾을 수 없어요</Text>
+            <Text style={styles.emptyDescription}>목록으로 돌아가 다시 선택해 주세요.</Text>
+          </View>
         </Card>
       </Screen>
     );
@@ -67,7 +69,7 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
         </View>
       }
     >
-      <Card padded={false} style={styles.titleCard}>
+      <Card>
         <View style={styles.metaRow}>
           <Pill label={notice.category} tone={CATEGORY_TONE[notice.category]} />
           {notice.isNew ? <Pill label="NEW" tone="blue" solid /> : null}
@@ -78,12 +80,14 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
       </Card>
 
       <SectionHeader title="공지 내용" />
-      <Card style={styles.contentCard}>
-        {paragraphs.map((paragraph, index) => (
-          <Text key={`${index}-${paragraph.slice(0, 12)}`} style={styles.paragraph}>
-            {paragraph}
-          </Text>
-        ))}
+      <Card>
+        <View style={styles.contentCard}>
+          {paragraphs.map((paragraph, index) => (
+            <Text key={`${index}-${paragraph.slice(0, 12)}`} style={styles.paragraph}>
+              {paragraph}
+            </Text>
+          ))}
+        </View>
       </Card>
 
       {notice.attachments?.length ? (
@@ -126,11 +130,13 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
         </>
       ) : null}
 
-      <Card padded={false} style={styles.sourceNote}>
-        <Ionicons name="information-circle-outline" size={iconSize.footnote} color={c.blue} />
-        <Text style={styles.sourceText}>
-          화면 확인용 더미 공지입니다. 실제 학교 공지나 첨부파일이 아닙니다.
-        </Text>
+      <Card>
+        <View style={styles.sourceNote}>
+          <Ionicons name="information-circle-outline" size={iconSize.footnote} color={c.blue} />
+          <Text style={styles.sourceText}>
+            화면 확인용 더미 공지입니다. 실제 학교 공지나 첨부파일이 아닙니다.
+          </Text>
+        </View>
       </Card>
     </Screen>
   );
@@ -181,9 +187,6 @@ function createStyles(c: Palette) {
       ...typography.footnote,
       color: c.blue,
       fontWeight: '600',
-    },
-    titleCard: {
-      padding: spacing.md,
     },
     metaRow: {
       flexDirection: 'row',
@@ -252,18 +255,18 @@ function createStyles(c: Palette) {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: spacing.sm,
-      padding: spacing.s12,
     },
     sourceText: {
       ...typography.footnote,
       color: c.secondaryText,
       flex: 1,
+      // react-native-web flex 기본 minWidth:auto 때문에 wrap되지 않고 카드를 넘어가던 문제
+      minWidth: 0,
     },
     emptyCard: {
       alignItems: 'center',
       gap: spacing.sm,
-      paddingHorizontal: spacing.md,
-      paddingVertical: spacing.xl,
+      paddingVertical: spacing.md,
     },
     emptyTitle: {
       ...typography.headline,

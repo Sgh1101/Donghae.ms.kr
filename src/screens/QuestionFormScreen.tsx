@@ -58,7 +58,7 @@ export default function QuestionFormScreen({ route, navigation }: Props) {
       }
     >
       {!canEdit ? (
-        <Card padded={false} style={styles.noticeCard}>
+        <Card>
           <Ionicons name="lock-closed-outline" size={typography.headline.fontSize} color={c.tertiaryText} />
           <Text style={styles.noticeTitle}>수정할 수 없는 질문이에요</Text>
           <Text style={styles.noticeBody}>
@@ -73,7 +73,7 @@ export default function QuestionFormScreen({ route, navigation }: Props) {
         </Card>
       ) : (
         <>
-          <Card padded={false} style={styles.formCard}>
+          <Card>
             <Text style={styles.fieldLabel}>질문 내용</Text>
             <TextInput
               value={question}
@@ -96,11 +96,13 @@ export default function QuestionFormScreen({ route, navigation }: Props) {
             </View>
           </Card>
 
-          <Card padded={false} style={styles.guidanceCard}>
-            <Ionicons name="shield-checkmark-outline" size={typography.headline.fontSize} color={c.blue} />
-            <Text style={styles.guidanceText}>
-              다른 학생을 존중하는 표현을 사용해 주세요. 실명, 전화번호 등 개인정보는 적지 마세요.
-            </Text>
+          <Card style={styles.guidanceCard}>
+            <View style={styles.guidanceRow}>
+              <Ionicons name="shield-checkmark-outline" size={typography.headline.fontSize} color={c.blue} />
+              <Text style={styles.guidanceText}>
+                다른 학생을 존중하는 표현을 사용해 주세요. 실명, 전화번호 등 개인정보는 적지 마세요.
+              </Text>
+            </View>
           </Card>
 
           <PrimaryButton
@@ -157,9 +159,6 @@ function createStyles(c: Palette) {
       color: c.blue,
       fontWeight: '600',
     },
-    formCard: {
-      padding: spacing.md,
-    },
     fieldLabel: {
       ...typography.footnote,
       fontWeight: '600',
@@ -169,6 +168,9 @@ function createStyles(c: Palette) {
     input: {
       minHeight: touch.min * 4,
       maxHeight: touch.min * 6,
+      // 좁은 화면에서 입력창이 카드 밖으로 밀려나지 않게 (ChatScreen 입력창과 같은 보정)
+      minWidth: 0,
+      width: '100%',
       borderWidth: StyleSheet.hairlineWidth,
       borderColor: c.hairline,
       borderRadius: radius.md,
@@ -194,17 +196,20 @@ function createStyles(c: Palette) {
       marginLeft: 'auto',
     },
     guidanceCard: {
+      marginTop: spacing.md,
+      marginBottom: spacing.lg,
+    },
+    guidanceRow: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: spacing.sm,
-      padding: spacing.s12,
-      marginTop: spacing.md,
-      marginBottom: spacing.lg,
     },
     guidanceText: {
       ...typography.footnote,
       color: c.secondaryText,
       flex: 1,
+      // react-native-web flex 기본 minWidth:auto 때문에 wrap되지 않고 카드를 넘어가던 문제
+      minWidth: 0,
     },
     primaryButton: {
       minHeight: touch.min + spacing.sm,
