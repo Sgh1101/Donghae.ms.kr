@@ -3,12 +3,13 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Card from '../components/Card';
+import Glass from '../components/Glass';
 import Pill, { type PillTone } from '../components/Pill';
 import ProgressBar from '../components/ProgressBar';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { useTimetable } from '../state/TimetableProvider';
-import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import { glassMetrics, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { ResolvedDay, ResolvedPeriod, TimetableChangeKind, Weekday } from '../types';
 import {
   CHANGE_TONE,
@@ -159,31 +160,38 @@ export default function TimetableScreen() {
 
       {mode === 'day' ? (
         <>
-          <View style={styles.segment}>
-            {week.map((day) => {
-              const active = day.weekday === selectedDay;
-              return (
-                <Pressable
-                  key={day.weekday}
-                  onPress={() => setSelectedDay(day.weekday)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  accessibilityLabel={`${WEEKDAY_LABEL[day.weekday]}요일 ${day.month}월 ${
-                    day.dayNumber
-                  }일${day.isToday ? ', 오늘' : ''}`}
-                  style={[styles.segmentItem, active && styles.segmentItemActive]}
-                >
-                  <Text style={[styles.segmentDay, active && styles.segmentDayActive]}>
-                    {WEEKDAY_LABEL[day.weekday]}
-                  </Text>
-                  <Text style={[styles.segmentDate, active && styles.segmentDateActive]}>
-                    {day.dayNumber}
-                  </Text>
-                  {day.isToday ? <View style={styles.todayDot} /> : null}
-                </Pressable>
-              );
-            })}
-          </View>
+          <Glass
+            style={styles.segmentGlass}
+            cornerRadius={radius.md}
+            intensity={15}
+            padded={false}
+          >
+            <View style={styles.segment}>
+              {week.map((day) => {
+                const active = day.weekday === selectedDay;
+                return (
+                  <Pressable
+                    key={day.weekday}
+                    onPress={() => setSelectedDay(day.weekday)}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`${WEEKDAY_LABEL[day.weekday]}요일 ${day.month}월 ${
+                      day.dayNumber
+                    }일${day.isToday ? ', 오늘' : ''}`}
+                    style={[styles.segmentItem, active && styles.segmentItemActive]}
+                  >
+                    <Text style={[styles.segmentDay, active && styles.segmentDayActive]}>
+                      {WEEKDAY_LABEL[day.weekday]}
+                    </Text>
+                    <Text style={[styles.segmentDate, active && styles.segmentDateActive]}>
+                      {day.dayNumber}
+                    </Text>
+                    {day.isToday ? <View style={styles.todayDot} /> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Glass>
 
           <Card padded={false}>
             {selected.periods.map((period, index) => (
@@ -613,14 +621,14 @@ function createStyles(c: Palette) {
       marginTop: spacing.sm,
     },
 
-    /* 요일 세그먼트 */
+    /* 요일 세그먼트 — 유리 트랙 위에 선택된 날만 한 겹 더 진한 유리 */
+    segmentGlass: {
+      marginBottom: spacing.sm,
+    },
     segment: {
       flexDirection: 'row',
       gap: 2,
-      backgroundColor: c.fill,
-      borderRadius: radius.md,
       padding: 3,
-      marginBottom: spacing.sm,
     },
     segmentItem: {
       flex: 1,
@@ -631,7 +639,15 @@ function createStyles(c: Palette) {
       justifyContent: 'center',
     },
     segmentItemActive: {
-      backgroundColor: c.card,
+      backgroundColor: c.glassRaised,
+      borderWidth: glassMetrics.borderWidth,
+      borderColor: c.glassBorder,
+      // 흰 유리 위 흰 캡슐이 사라지지 않도록 아주 얕은 그림자로 띄운다
+      shadowColor: c.glassShadow,
+      shadowOpacity: 0.1,
+      shadowRadius: 6,
+      shadowOffset: { width: 0, height: 2 },
+      elevation: 2,
     },
     segmentDay: {
       ...typography.caption,
@@ -852,7 +868,9 @@ function createStyles(c: Palette) {
       backgroundColor: c.overlay,
     },
     sheet: {
-      backgroundColor: c.card,
+      backgroundColor: c.glassRaised,
+      borderTopWidth: 1,
+      borderColor: c.glassBorder,
       borderTopLeftRadius: radius.xl,
       borderTopRightRadius: radius.xl,
       padding: spacing.lg,

@@ -11,15 +11,28 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import Glass from '../components/Glass';
+import GradientBackdrop from '../components/GradientBackdrop';
 import Pill, { type PillTone } from '../components/Pill';
 import {
   chatMessages as sampleChatMessages,
   classChatNotice,
   schoolProfile,
 } from '../data/sample';
-import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import { useKeyboardVisible } from '../utils/useKeyboardVisible';
+import {
+  glassMetrics,
+  radius,
+  spacing,
+  tabBarSpace,
+  touch,
+  typography,
+  useColors,
+  type Palette,
+} from '../theme';
 import type { ChatMessage, ChatRole } from '../types';
 
 /**
@@ -61,6 +74,7 @@ function withHonorific(name: string): string {
 export default function ChatScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const styles = useMemo(() => createStyles(c), [c]);
 
   const [messages, setMessages] = useState<ChatMessage[]>(sampleChatMessages);
@@ -188,10 +202,18 @@ export default function ChatScreen() {
               style={[
                 styles.bubble,
                 isMine
-                  ? { backgroundColor: c.blue, borderBottomRightRadius: radius.bubbleTail }
-                  : { backgroundColor: c.card, borderBottomLeftRadius: radius.bubbleTail },
+                  ? styles.bubbleMine
+                  : { backgroundColor: c.glass, borderColor: c.glassBorder, borderWidth: glassMetrics.borderWidth },
               ]}
             >
+              {isMine ? (
+                <LinearGradient
+                  colors={c.bubble}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
               <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>{item.text}</Text>
             </View>
 
@@ -216,6 +238,7 @@ export default function ChatScreen() {
 
   return (
     <View style={styles.root}>
+      <GradientBackdrop />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -252,24 +275,32 @@ export default function ChatScreen() {
           </Pressable>
         </View>
 
-        {/* 상단 고정 공지 배너 — 탭하면 펼치기/접기 */}
-        <Pressable
-          onPress={() => setNoticeExpanded((prev) => !prev)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: noticeExpanded }}
-          accessibilityLabel={`우리 반 공지: ${classChatNotice.text}`}
-          style={({ pressed }) => [styles.notice, pressed && styles.pressed]}
+        {/* 상단 고정 공지 배너 — 탭하면 펼치기/접기 (색을 얹은 유리) */}
+        <Glass
+          style={styles.notice}
+          cornerRadius={radius.md}
+          intensity={15}
+          veil={c.noticeGlass}
+          padded={false}
         >
-          <Ionicons name="megaphone" size={16} color={c.orangeOnSoft} />
-          <Text style={styles.noticeText} numberOfLines={noticeExpanded ? undefined : 1}>
-            {classChatNotice.text}
-          </Text>
-          <Ionicons
-            name={noticeExpanded ? 'chevron-up' : 'chevron-down'}
-            size={16}
-            color={c.orangeOnSoft}
-          />
-        </Pressable>
+          <Pressable
+            onPress={() => setNoticeExpanded((prev) => !prev)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: noticeExpanded }}
+            accessibilityLabel={`우리 반 공지: ${classChatNotice.text}`}
+            style={({ pressed }) => [styles.noticeInner, pressed && styles.pressed]}
+          >
+            <Ionicons name="megaphone" size={16} color={c.orangeOnSoft} />
+            <Text style={styles.noticeText} numberOfLines={noticeExpanded ? undefined : 1}>
+              {classChatNotice.text}
+            </Text>
+            <Ionicons
+              name={noticeExpanded ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={c.orangeOnSoft}
+            />
+          </Pressable>
+        </Glass>
 
         <FlatList
           ref={listRef}
@@ -329,31 +360,46 @@ export default function ChatScreen() {
           </View>
         ) : null}
 
-        {/* 입력창 + 전송 */}
-        <View style={styles.inputBar}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="메시지를 입력하세요"
-            placeholderTextColor={c.secondaryText}
-            multiline
-            maxLength={500}
-            accessibilityLabel="메시지 입력"
-            style={styles.input}
-          />
+        {/* 입력창 + 전송 — 입력창은 유리 알약, 탭바 바로 위에 뜬다 (키보드가 열리면 탭바 자리만큼 띄우지 않는다) */}
+        <View
+          style={[
+            styles.inputBar,
+            { paddingBottom: keyboardVisible ? spacing.sm : tabBarSpace(insets.bottom) + spacing.xs },
+          ]}
+        >
+          <Glass
+            style={styles.inputGlass}
+            cornerRadius={radius.lg}
+            intensity={30}
+            padded={false}
+          >
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder="메시지를 입력하세요"
+              placeholderTextColor={c.secondaryText}
+              multiline
+              maxLength={500}
+              accessibilityLabel="메시지 입력"
+              style={styles.input}
+            />
+          </Glass>
           <Pressable
             onPress={handleSend}
             disabled={!canSend}
             accessibilityRole="button"
             accessibilityLabel="메시지 보내기"
             accessibilityState={{ disabled: !canSend }}
-            style={({ pressed }) => [
-              styles.sendButton,
-              { backgroundColor: canSend ? c.blue : c.fill },
-              pressed && canSend && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.sendButton, pressed && canSend && styles.pressed]}
           >
-            <Ionicons name="arrow-up" size={20} color={canSend ? c.white : c.secondaryText} />
+            <LinearGradient
+              colors={canSend ? c.bubble : (['#C7C7CC', '#AEAEB2'] as const)}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.sendButtonGradient}
+            >
+              <Ionicons name="arrow-up" size={20} color={c.white} />
+            </LinearGradient>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -484,7 +530,7 @@ function createStyles(c: Palette) {
   return StyleSheet.create({
     root: {
       flex: 1,
-      backgroundColor: c.background,
+      backgroundColor: c.backdrop[0],
     },
     flex: {
       flex: 1,
@@ -518,7 +564,7 @@ function createStyles(c: Palette) {
       minWidth: touch.min,
       paddingHorizontal: spacing.s12,
       borderRadius: radius.pill,
-      backgroundColor: c.surface,
+      backgroundColor: c.inputFill,
       marginBottom: 2,
     },
     adminButtonOn: {
@@ -536,17 +582,17 @@ function createStyles(c: Palette) {
       opacity: 0.75,
     },
 
-    /* 상단 고정 공지 */
+    /* 상단 고정 공지 (색을 얹은 유리) */
     notice: {
+      marginHorizontal: spacing.gutter,
+      marginBottom: spacing.sm,
+    },
+    noticeInner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      marginHorizontal: spacing.gutter,
-      marginBottom: spacing.sm,
       paddingHorizontal: spacing.s12,
       paddingVertical: spacing.s12,
-      borderRadius: radius.md,
-      backgroundColor: c.orangeSoft,
     },
     noticeText: {
       ...typography.footnote,
@@ -642,8 +688,17 @@ function createStyles(c: Palette) {
     bubble: {
       maxWidth: '78%',
       paddingHorizontal: spacing.s12,
-      paddingVertical: 7,
+      paddingVertical: 8,
       borderRadius: radius.bubble,
+      overflow: 'hidden',
+    },
+    /** 내 말풍선 — iOS 블루 그라데이션으로 입체감 */
+    bubbleMine: {
+      shadowColor: c.blue,
+      shadowOpacity: 0.28,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 2,
     },
     bubbleText: {
       ...typography.body,
@@ -737,20 +792,18 @@ function createStyles(c: Palette) {
       gap: spacing.sm,
       paddingHorizontal: spacing.gutter,
       paddingTop: spacing.sm,
-      paddingBottom: spacing.sm,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.separator,
-      backgroundColor: c.card,
+    },
+    inputGlass: {
+      flex: 1,
     },
     input: {
-      flex: 1,
       minHeight: touch.min,
       maxHeight: 120,
-      borderRadius: radius.lg,
-      backgroundColor: c.surface,
-      paddingHorizontal: spacing.md,
+      paddingHorizontal: 14,
       paddingTop: 12,
       paddingBottom: 12,
+      // 웹은 포커스 시 기본 검은 outline을 그린다 — 유리 입력창에는 어울리지 않는다
+      outlineWidth: 0,
       ...typography.body,
       color: c.text,
     },
@@ -758,6 +811,10 @@ function createStyles(c: Palette) {
       width: touch.min,
       height: touch.min,
       borderRadius: radius.pill,
+      overflow: 'hidden',
+    },
+    sendButtonGradient: {
+      flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -769,7 +826,9 @@ function createStyles(c: Palette) {
       backgroundColor: c.overlay,
     },
     sheet: {
-      backgroundColor: c.card,
+      backgroundColor: c.glassRaised,
+      borderTopWidth: 1,
+      borderColor: c.glassBorder,
       borderTopLeftRadius: radius.xl,
       borderTopRightRadius: radius.xl,
       paddingHorizontal: spacing.lg,
