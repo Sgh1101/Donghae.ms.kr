@@ -42,7 +42,8 @@ export default function SchoolScreen() {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
   const auth = useAuth();
-  const { notices, principalMessage, events, source, loading } = useContent();
+  const { notices, newsletters, principalMessage, events, source, loading } = useContent();
+  const recentNewsletters = newsletters.slice(0, 3);
 
   return (
     <Screen title="우리 학교" subtitle={`${auth.school?.name ?? schoolProfile.name} · ${auth.school?.region ?? schoolProfile.region}`}>
@@ -106,6 +107,53 @@ export default function SchoolScreen() {
         </View>
         <Text style={styles.allergen}>알레르기 유발 식품: {todayMeal.allergens.join(', ')}</Text>
         {todayMeal.note ? <Text style={styles.mealNote}>{todayMeal.note}</Text> : null}
+      </Card>
+
+      {/* 가정통신문 — 교사가 등록한 글을 학생이 읽는다 (목록 → 상세) */}
+      <SectionHeader
+        title="가정통신문"
+        caption={newsletters.length > 0 ? `${newsletters.length}건` : undefined}
+        actionLabel="모두 보기"
+        onPressAction={() => navigation.navigate('Newsletters')}
+      />
+      <Card padded={false} style={styles.noticeCard}>
+        {recentNewsletters.length === 0 ? (
+          <View style={styles.noticeEmpty}>
+            <Text style={styles.noticeSummary}>
+              {source === 'server'
+                ? '아직 등록된 가정통신문이 없어요. 선생님이 올리면 여기에 보여요.'
+                : '가정통신문이 없어요.'}
+            </Text>
+          </View>
+        ) : null}
+        {recentNewsletters.map((newsletter, index) => (
+          <Pressable
+            key={newsletter.id}
+            onPress={() => navigation.navigate('NewsletterDetail', { newsletterId: newsletter.id })}
+            accessibilityRole="button"
+            accessibilityLabel={`${newsletter.title}, ${newsletter.date}${
+              newsletter.targetGrade ? `, ${newsletter.targetGrade}학년 대상` : ', 전 학년'
+            }`}
+            style={({ pressed }) => [
+              styles.noticeRow,
+              index < recentNewsletters.length - 1 && styles.noticeDivider,
+              pressed && styles.cardPressed,
+            ]}
+          >
+            <View style={styles.noticeTop}>
+              <Pill
+                label={newsletter.targetGrade ? `${newsletter.targetGrade}학년` : '전 학년'}
+                tone={newsletter.targetGrade ? 'purple' : 'blue'}
+              />
+              {newsletter.isNew ? <Pill label="NEW" tone="blue" solid /> : null}
+              <Text style={styles.noticeDate}>{newsletter.date}</Text>
+            </View>
+            <Text style={styles.noticeTitle}>{newsletter.title}</Text>
+            <Text style={styles.noticeSummary} numberOfLines={2}>
+              {newsletter.summary || '내용을 확인해 주세요.'}
+            </Text>
+          </Pressable>
+        ))}
       </Card>
 
       {/* 학교 공지 */}

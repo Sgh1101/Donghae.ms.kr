@@ -186,15 +186,18 @@ export function ChangeLegend({ compact = false }: { compact?: boolean }) {
 }
 
 /** 실시간 갱신 안내 + 미리보기 고지 */
-export function BoardFooterNote() {
+export function BoardFooterNote({ live = false, note }: { live?: boolean; note?: string }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
 
   return (
     <View style={s.footerNote}>
-      <View style={s.liveDot} />
+      <View style={[s.liveDot, !live && s.previewDot]} />
       <Text style={s.footerText}>
-        20초마다 자동 갱신 · Supabase Realtime 연결 전이라 지금은 미리보기 데이터예요
+        {note ??
+          (live
+            ? '20초마다 자동 갱신 · 오늘 변경은 Supabase 실시간으로 반영돼요'
+            : '20초마다 자동 갱신 · 지금은 미리보기 데이터예요 (교사로 로그인하면 실시간)')}
       </Text>
     </View>
   );
@@ -252,6 +255,7 @@ export function createStyles(c: Palette) {
 
     footerNote: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
     liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: c.green },
+    previewDot: { backgroundColor: c.tertiaryText },
     footerText: { ...typography.caption, color: c.secondaryText },
   });
 }

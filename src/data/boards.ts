@@ -534,3 +534,220 @@ export const boardSchool = {
 
 /** 요일 한 글자 (보드 헤더용) */
 export const weekdayLetter = (weekday: Weekday): string => WEEKDAY_LABEL[weekday];
+
+/* ------------------------------------------------------------------ *
+ * 실서버 데이터로 보드 하루치 만들기
+ * ------------------------------------------------------------------ */
+
+/** 서버 `classes`·`profiles`·`timetable_overrides` (supabaseRepo가 변환한 모양) */
+export interface LiveBoardInput {
+  classes: {
+    id: string;
+    grade: number;
+    classNo: number;
+    label: string;
+    shortLabel: string;
+    homeroomTeacherId: string | null;
+  }[];
+  teachers: {
+    id: string;
+    name: string;
+    subject: string | null;
+    homeroomClassId: string | null;
+  }[];
+  overrides: {
+    classId: string;
+    period: number;
+    kind: TimetableChangeKind;
+    subject: string | null;
+    teacherName: string | null;
+    room: string | null;
+    note: string | null;
+  }[];
+  /** 반 id → 요일별 과목 (NEIS). 없으면 변경만 표시한다 */
+  plans: Map<string, Record<Weekday, string[]>>;
+  academicYear: number | null;
+  semester: number | null;
+}
+
+const NO_CLASS_LABEL = '수업 정보 없음';
+
+/** 과목명 → 선생님 (NEIS는 교사 이름을 주지 않으므로 담당 과목으로 맞춘다) */
+function teacherIndex(teachers: LiveBoardInput['teachers']) {
+  const bySubject = new Map<string, { id: string; name: string }>();
+  for (const teacher of teachers) {
+    const subjects = (teacher.subject ?? '').split(/[·,/]/).map((item) => item.trim()).filter(Boolean);
+    for (const subject of subjects) {
+      if (!bySubject.has(subject)) bySubject.set(subject, { id: teacher.id, name: teacher.name });
+    }
+  }
+  return bySubject;
+}
+
+/**
+ * 실데이터 보드 하루치.
+ *
+ * - 정규 칸은 `plans`(NEIS)가 있을 때만 채운다. 없으면 `hasClass=false` + '수업 정보 없음'.
+ * - `overrides`(보강·결강·단축·특별실)는 항상 정규 칸 위에 덮어쓴다.
+ * - 교사 보드는 반별 칸을 교사 기준으로 뒤집어 만든다 (샘플 보드와 같은 규칙).
+ */
+export function buildLiveBoardDay(input: LiveBoardInput, now: Date = new Date()): BoardDay {
+  const reference = boardReference(now);
+  const { weekday } = reference;
+  const bySubject = teacherIndex(input.teachers);
+  const nameById = new Map(input.teachers.map((teacher) => [teacher.id, teacher.name]));
+
+  const overridesByClass = new Map<string, Map<number, LiveBoardInput['overrides'][number]>>();
+  for (const override of input.overrides) {
+    const bucket = overridesByClass.get(override.classId) ?? new Map();
+    bucket.set(override.period, override);
+    overridesByClass.set(override.classId, bucket);
+  }
+
+  const changeSummaries: BoardChangeSummary[] = [];
+  const classDays: BoardClassDay[] = [];
+
+  for (const classInfo of input.classes) {
+    const plan = input.plans.get(classInfo.id);
+    const bucket = overridesByClass.get(classInfo.id) ?? new Map();
+
+    const periods: BoardPeriodCell[] = PERIOD_TIMES.map((periodTime) => {
+      const subject = plan?.[weekday]?.[periodTime.period - 1] ?? '';
+      const teacher = subject ? bySubject.get(subject) : undefined;
+      const cell: BoardPeriodCell = {
+        period: periodTime.period,
+        start: periodTime.start,
+        end: periodTime.end,
+        hasClass: Boolean(subject),
+        subject: subject || NO_CLASS_LABEL,
+        teacherId: teacher?.id,
+        teacherName: teacher?.name,
+        room: subject ? SUBJECT_ROOM[subject] : undefined,
+      };
+
+      const override = bucket.get(periodTime.period);
+      if (!override) return cell;
+
+      const originalSubject = cell.hasClass ? cell.subject : override.subject ?? '정규 수업';
+      const originalRoom = cell.room;
+
+      if (override.kind === '결강') {
+        cell.hasClass = false;
+        cell.subject = '수업 없음';
+        cell.teacherId = undefined;
+        cell.teacherName = undefined;
+        cell.room = undefined;
+      } else {
+        if (override.subject) cell.subject = override.subject;
+        if (override.teacherName) cell.teacherName = override.teacherName;
+        if (override.room) cell.room = override.room;
+        cell.hasClass = true;
+        // 선생님 이름만 온 경우(보강)에는 id를 모르니 이름으로 맞춘다
+        if (!cell.teacherId && cell.teacherName) {
+          const matched = input.teachers.find((teacher) => teacher.name === cell.teacherName);
+          cell.teacherId = matched?.id;
+        }
+        if (!cell.teacherId && cell.subject) {
+          cell.teacherId = bySubject.get(cell.subject)?.id;
+          cell.teacherName = cell.teacherName ?? bySubject.get(cell.subject)?.name;
+        }
+      }
+
+      cell.change = { kind: override.kind, originalSubject, originalRoom, reason: override.note ?? undefined };
+
+      changeSummaries.push({
+        id: `${classInfo.id}-${periodTime.period}`,
+        classLabel: classInfo.label,
+        period: periodTime.period,
+        timeLabel: `${periodTime.period}교시 ${periodTime.start}`,
+        kind: override.kind,
+        subjectLabel: override.kind === '결강' ? `${originalSubject} 결강` : cell.subject,
+        reason: override.note ?? undefined,
+        teacherName: cell.teacherName,
+      });
+
+      return cell;
+    });
+
+    classDays.push({
+      classInfo: {
+        id: classInfo.id,
+        grade: classInfo.grade,
+        classNo: classInfo.classNo,
+        label: classInfo.label,
+        shortLabel: classInfo.shortLabel,
+        homeroomTeacherId: classInfo.homeroomTeacherId ?? '',
+      },
+      homeroomName: classInfo.homeroomTeacherId
+        ? nameById.get(classInfo.homeroomTeacherId) ?? '담임 미지정'
+        : '담임 미지정',
+      periods,
+      changeCount: periods.filter((cell) => cell.change).length,
+    });
+  }
+
+  const teacherDays: BoardTeacherDay[] = input.teachers.map((teacher) => {
+    const homeroom = input.classes.find((item) => item.id === teacher.homeroomClassId);
+    const cells: BoardTeacherCell[] = PERIOD_TIMES.map((periodTime) => {
+      const found = classDays
+        .map((classDay) => ({
+          classDay,
+          cell: classDay.periods.find((item) => item.period === periodTime.period),
+        }))
+        .find(
+          (entry) =>
+            entry.cell?.hasClass &&
+            (entry.cell.teacherId === teacher.id || entry.cell.teacherName === teacher.name),
+        );
+
+      if (!found?.cell) {
+        return {
+          period: periodTime.period,
+          start: periodTime.start,
+          end: periodTime.end,
+          hasClass: false,
+          subject: '공강',
+          classLabel: '',
+          classShortLabel: '',
+        };
+      }
+      return {
+        ...found.cell,
+        classLabel: found.classDay.classInfo.label,
+        classShortLabel: found.classDay.classInfo.shortLabel,
+      };
+    });
+
+    return {
+      teacher: {
+        id: teacher.id,
+        name: teacher.name,
+        subjectLabel: teacher.subject ?? '교과',
+        subjects: (teacher.subject ?? '').split(/[·,/]/).map((item) => item.trim()).filter(Boolean),
+        homeroomClassId: teacher.homeroomClassId ?? undefined,
+      },
+      homeroomLabel: homeroom?.label,
+      cells,
+      classCount: cells.filter((cell) => cell.hasClass).length,
+    };
+  });
+
+  const semesterLabel =
+    input.academicYear && input.semester
+      ? `${input.academicYear}학년도 ${input.semester}학기`
+      : '학기 미설정';
+
+  return {
+    date: toISODate(reference.date),
+    dateLabel: formatDateLabel(reference.date),
+    shortDateLabel: `${reference.date.getMonth() + 1}월 ${reference.date.getDate()}일`,
+    weekday,
+    isToday: reference.isToday,
+    semesterLabel,
+    classes: classDays,
+    teachers: teacherDays,
+    changes: changeSummaries.sort((a, b) => a.period - b.period),
+    changeCount: changeSummaries.length,
+    teachingTeacherCount: teacherDays.filter((item) => item.classCount > 0).length,
+  };
+}

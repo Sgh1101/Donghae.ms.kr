@@ -1,10 +1,10 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(Supabase 실제 Auth·DB·Realtime 연동 — `@supabase/supabase-js` 클라이언트·학생/교사 로그인·가입·승인·공지/수행평가/시간표/반 톡·실시간 구독·0003 마이그레이션)**
+> 마지막 갱신: **2026-12-06 · 치즈(담당 반 배정 UI·TV 보드 실서버 연동·가정통신문 목록/상세·제출물 `submissions` 실연동)**
 
-**현재 단계: Phase 3-B — Supabase 프로젝트(`cvkugxeetvllepddvlqi`)에 **클라이언트 실연결**까지 구현. Auth 가입·로그인·승인, 공지·수행평가·시험범위·시간표 변경·반 톡 읽기/쓰기, Realtime 구독, 교사용 폼 저장·승인 관리가 코드에 들어갔다.**
-**다음 단계: Supabase SQL Editor에서 `0002`·`0003`·`seed_donghae.sql` 적용 → Confirm email 설정 결정 → Vercel 재배포 후 실기기/웹 스모크 테스트(학생 가입→담임 승인→공지·반 톡 확인), NEIS 인증키 발급**
+**현재 단계: Phase 3-B — Supabase 클라이언트 실연결 + 교사 담당 반 배정·TV 보드 실데이터·가정통신문/제출물 화면까지 완료.**
+**다음 단계: Supabase SQL Editor에서 `0002`·`0003`·`seed_donghae.sql` 적용 → Confirm email 설정 결정 → Vercel 재배포 후 실기기/웹 스모크 테스트(학생 가입→담임 승인→교사 반 배정→보드·가정통신문·제출물 확인), NEIS 인증키 발급(보드 정규 시간표)**
 
 > 🎯 **제품 정의(회장님 지시)**: 학생이 **다른 앱(컴시간알리미·교육청 앱)을 따로 켜지 않아도** `동해온` 하나에서 **시간표 · 급식 · 학교/반 공지 · 가정통신문 · 교장 선생님 말씀 · 학사일정 · 수행평가 · 시험범위 · 제출물 · 반 톡**까지 모두 해결되는 **올인원** 구조.
 
@@ -183,15 +183,17 @@
 - [x] **교사용 인증 게이트**: `/teacher`·`/admin`에서 이메일 로그인·교사 자가 가입, 승인 전·학생 계정·거절 상태 차단
 - [ ] **Supabase 프로젝트에 `0002`·`0003`·`seed_donghae.sql` 적용** (SQL Editor에서 실행 필요 — 클라이언트 코드는 적용 전에도 미리보기로 안전)
 - [ ] **RLS 스모크 테스트**: 승인 전 학생은 반 데이터 0행 / 담임은 담당 반만 쓰기 / 교과는 배정 반만 / 교감·교장은 전체 — 실제 Supabase(또는 로컬 PG)에서 확인
-- [x] **교사 추가·승인**: 교사 자가 가입(pending) → **교장·교감이 `/admin`·`/teacher` 승인 탭에서 승인** → 담당 반·과목 지정은 승인 후(멤버십 추가는 후속)
+- [x] **교사 추가·승인**: 교사 자가 가입(pending) → **교장·교감이 `/admin`·`/teacher` 승인 탭에서 승인**
+- [x] **담당 반 배정 UI (승인 후)**: `/admin` 메뉴·`/teacher` 승인 탭의 **담당 반 배정** 패널 — 교사·반·역할(담임/교과) 선택 → `memberships` insert, 역할 변경(담임↔교과)·해제. 담임은 반당 1명(이미 있으면 먼저 해제 안내), 담임 배정·해제 시 `classes.homeroom_teacher_id`와 `profiles.role`(담임↔교과)까지 동기화. 교장·교감이 아니면 조회만
 - [x] **학생 가입·승인**: **학번(학년·반·번호)·이름·비밀번호**로 가입 → 담임/관리자 **승인 시에만** 해당 반 접근(승인 전 pending 대기 화면, 반 배정은 가입 시 학년·반으로)
 - [x] **설정·지속 운영**: 비밀번호 변경(Auth), 학기·반 설정 UI는 기존 유지(저장은 후속)
 - [ ] 기존 "관리자 코드" 데모 → **계정·역할 기반 권한**(`student` / `teacher` / `admin`)으로 교체(교사용 화면은 완료, 설정 탭 관리자 코드는 후속)
 - [x] **시간표 관리자 편집(필수)**: Supabase `timetable_overrides` 저장·Realtime·`set_timetable_manager` 위임 — PC 웹·모바일 관리자 모드 공통 폼
 - [x] 학교 공지 · 반 공지 · 수행평가 · 시험범위 CRUD(작성·조회) — 교사는 담당 반만 (RLS)
 - [x] 교장 선생님 말씀 카드 등록 (관리자 폼)
-- [ ] 제출물 사진 업로드 (카메라/갤러리) + 제출 현황
-- [ ] 가정통신문·공지 **조회 화면**을 학생 앱에 연결(현재 저장은 되고 학교 공지만 홈에 표시)
+- [x] **제출물 체크리스트 실연동**: 우리 반 수행평가·과제를 `submissions`와 연결(학생별 upsert, 낙관적 반영·실패 시 되돌림). 교사 제출 현황 표는 후속
+- [ ] 제출물 사진 업로드 (카메라/갤러리) + 교사용 제출 현황
+- [x] **가정통신문 조회 화면**: `우리 학교` 홈 섹션(최근 3건) → `/newsletters` 목록(대상 학년·NEW·첨부 수) → `/newsletters/:id` 상세(본문 문단·첨부 목록). 서버 `newsletters` RLS가 학년 대상을 거르고, 미리보기는 더미 3건
 - [ ] 공지 Q&A의 서버 저장 — 스키마에 Q&A 테이블이 없어 현재 기기 메모리 상태(질문은 후속 마이그레이션 필요)
 - [ ] (선택) 방과후 시간표·안내, 학급 설문·투표 개설 및 집계
 
@@ -260,21 +262,22 @@
 | 2026-12-06 | **직급 5종**(`principal`·`vice_principal`·`homeroom_teacher`·`subject_teacher`·`student`) + 승인 상태 3종으로 권한을 나눈다 | 교사도 다 같은 권한이 아니다 — 교장·교감은 학교 전체·교사 승인, 담임은 담당 반 학생 승인, 교과는 배정 반 수업 자료까지. 앱이 아니라 **RLS가 강제**해 화면을 우회해도 막힌다 (회장님 지시 #47296) |
 | 2026-12-06 | **Vercel 3화면 배포** — 학생 웹뷰(`/`) · 교사 모바일(`/teacher`) · 교사 PC 대시보드(`/admin`, 2단) | 선생님은 교무실 PC에서, 학생은 앱에서 같은 데이터를 본다. 교사용은 스토어 심사 없이 웹으로 배포 (회장님 지시 #47296) |
 | 2026-12-06 | 학생은 **학번·이름·비밀번호 가입 + 교사 승인**, 교사는 **최고 관리자 승인** | 미성년 학생 데이터 — 승인 전에는 반 데이터에 접근할 수 없게 하고, 교사 계정은 관리자가 통제 |
+| 2026-12-06 | **TV 보드는 로그인한 교사 세션 기준**, 정규 시간표는 **NEIS만** 채운다 | `anon`에게 표를 열면 학급·교사 시간표가 인터넷에 공개된다. 키오스크는 교사 계정으로 로그인해 두고, NEIS 키가 없을 때는 샘플 시간표를 실제 반에 붙이지 않고 **오늘 변경만** 보여 준다(교무실 TV 오해 방지) |
+| 2026-12-06 | 담임 배정은 **반당 1명**, 기존 담임은 자동 교체하지 않는다 | 조용히 남의 담임 권한을 회수하면 급식·학생 승인 권한이 예고 없이 사라진다. 먼저 해제하도록 안내해 관리자가 의식적으로 바꾸게 한다 |
 
 ---
 
 ## ⚠️ 알려진 이슈 / 주의
 
-- **TV 보드(`/board/teachers`·`/board/classes`)는 미리보기 데이터**입니다. 교사·학급·변경 내역은 `src/data/boards.ts`의 더미이고, Supabase Realtime·NEIS 연결 후 서버 값으로 바뀝니다. 주말에는 "다음 수업일(월요일)" 시간표를 `다음 수업일` 배지와 함께 보여 줍니다(교무실·현관 TV에서 주말에 빈 화면을 피하려는 선택).
+- **TV 보드는 교사로 로그인하면 실데이터로 바뀝니다**(`useBoardData`). `classes`·`profiles`(승인된 교사)·`timetable_overrides`(그날 변경)를 읽고 `timetable_overrides` Realtime으로 즉시 갱신합니다. **정규 주간 시간표는 Supabase에 없어 NEIS `misTimetable` 키가 있을 때만 채워지고**, 키가 없으면 변경만 표시 + "정규 시간표 미연결(NEIS 키 필요)" 안내가 나갑니다. 로그인 전(키오스크)에는 `anon` 권한이 없어 RLS상 서버 값을 못 읽으므로 미리보기로 돌아갑니다 — TV에 실데이터를 띄우려면 교사 계정으로 로그인한 브라우저를 띄워 두세요. 주말에는 "다음 수업일(월요일)" 시간표를 `다음 수업일` 배지와 함께 보여 줍니다.
 - 보드는 **1440×900·1920×1080에서 스크롤 없이** 보이도록 줄 높이를 화면 높이에 맞춰 계산합니다. 1280×800 노트북에서는 현관 보드가 3줄이 되어 세로 스크롤이 생깁니다(TV 기준 아님).
 - **Supabase 클라이언트는 연결됐지만, 서버에는 `0002`·`0003`·`seed_donghae.sql`이 아직 적용되지 않았을 수 있습니다.** 적용 전에는 가입 RPC·승인 RPC가 없어 “마이그레이션을 실행해 주세요” 안내가 뜨고, 공지·반 톡은 RLS상 빈 목록으로 보입니다. 화면은 환경변수가 없거나 로그인 전이면 자동으로 미리보기(샘플)로 돌아갑니다.
 - **Confirm email(이메일 확인) 설정**: 켜져 있으면 학번 내부 이메일(`@donghaeon.local`)로는 확인 메일을 받을 수 없어 로그인할 수 없습니다. 학생에게 실제 이메일을 받거나 Supabase Auth에서 Confirm email을 끄세요. 가입 화면에는 실제 이메일(선택) 칸과 안내가 있습니다. Authentication → URL Configuration의 **Site URL**도 `https://donghaeon.vercel.app`로 맞춰야 확인 링크가 우리 앱으로 돌아옵니다.
 - **공지 Q&A**는 스키마에 테이블이 없어 여전히 기기 메모리 상태입니다. 반 톡은 서버 저장·실시간·신고·차단이 동작합니다.
-- **제출 종이 체크리스트**는 기기 상태(샘플)입니다. `submissions` 테이블 연결은 후속입니다.
-- **가정통신문·교장 말씀은 저장되지만**, 학생 앱의 가정통신문 목록 화면은 아직 없습니다(교장 말씀은 홈 카드에 표시).
-- **교사 승인 후 담당 반·과목 지정(멤버십 추가) UI는 아직 없습니다.** 교과 교사는 승인만으로는 반 데이터를 쓰지 못하고, `memberships` 행이 있어야 합니다(대시보드/SQL로 추가 필요).
+- **제출 체크리스트**는 서버 모드에서 `submissions`에 저장됩니다(학생 본인 행만). 서버에 등록된 수행평가·과제가 없으면 빈 상태로 보이고, 미리보기에서는 샘플 4건을 기기 메모리에서만 토글합니다.
+- **가정통신문**은 교사 저장분을 학생 앱 `우리 학교` → `/newsletters` → 상세에서 읽습니다. 첨부파일 실제 미리보기는 아직 없고 파일 정보만 보여 줍니다.
+- **담당 반 배정은 `/admin`·`/teacher`(승인 탭)에서 교장·교감이 합니다.** `memberships` insert/update/delete 정책이 학교 관리자만 허용하므로 담임·교과에게는 조회만 보입니다. 담임 배정은 `classes.homeroom_teacher_id`·`profiles.role`을 함께 고치는데, 이 보조 쓰기가 RLS로 막히면 배정 자체는 남고 직급만 그대로일 수 있습니다(오류를 화면에 표시).
 - **시간표 관리자 권한 화면의 선생님 목록**은 RLS상 학교 전체 프로필을 볼 수 있는 교장·교감에게만 완전히 보입니다. 담임·교과는 공유 반 선생님만 보입니다.
-- **TV 보드(`/board/teachers`·`/board/classes`)는 여전히 미리보기 데이터**입니다. 보드의 서버 연결은 후속입니다.
 - **시간표 변경은 반 단위**이며, 학생 앱 `TimetableProvider`는 로그인한 학생의 담당 반에 저장합니다. 교사가 다른 반 시간표를 바꾸는 것은 교사용 ‘시간표 변경’ 폼이 담당 반 기준으로 처리합니다.
 - **NEIS 어댑터는 인증키가 없어 샘플로 동작**합니다. `.env`에 `EXPO_PUBLIC_NEIS_API_KEY`·`EXPO_PUBLIC_NEIS_OFFICE_CODE`·`EXPO_PUBLIC_NEIS_SCHOOL_CODE`를 넣으면 `/hub/misTimetable` 등을 실제 호출합니다. 인증키는 공개 번들에 들어가므로 유출에 주의합니다.
 - **시간표 변경(임시시간표)은 메모리 상태**입니다. 앱을 끄면 관리자 등록분이 사라지고 샘플 4건으로 돌아갑니다. (영구 저장은 Phase 3에서 `TimetableProvider`의 `addOverride`/`removeOverride`만 교체)
@@ -328,3 +331,4 @@
 | 2026-12-06 | 치즈 | **시간표 관리자 권한 + TV 보드 2종**(`feat/timetable-manager-and-tv-boards`): `0002_timetable_manager_role.sql`(`can_manage_timetable`·`set_timetable_manager`·RLS, pglast 22문장 통과), `/board/teachers`(교사 9명 × 1~7교시·변경 강조·변경 요약), `/board/classes`(학년 필터·반별 카드 7개), `/admin`·`/teacher` 권한 위임 UI와 보드 바로가기. `tsc` 0건 · Expo Doctor 20/20 · Android/Web export · 헤드리스 Chrome 1440×900 스크린샷 검수 | Phase 2·3 |
 | 2026-12-06 | 치즈 | **Supabase 실제 Auth·DB·Realtime 연동**(`feat/supabase-auth-db-realtime`): `@supabase/supabase-js`·AsyncStorage·URL polyfill, `src/lib/supabase.ts`(설정 감지·세션 저장·학번 이메일·오류 한국어화), `AuthProvider`(세션·프로필·멤버십·직급·승인·담당 반), 학생 가입/로그인/비번 변경 실동작, 교사 게이트·자가 가입, `ContentProvider`(공지·교장 말씀·수행평가·시험범위), `TimetableProvider` 서버 저장, 반 톡 메시지/신고/차단/숨김 + Realtime(messages·notices·assessments·timetable_overrides), 교사 폼 6종 실제 저장, 승인 관리·시간표 관리자 위임 실동작, `0003_auth_bootstrap_and_approvals.sql`(가입·승인 RPC·반 친구 프로필·트리거 예외) + `seed_donghae.sql`. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export 통과 | Phase 3-B |
 | 2026-12-06 | 치즈 | **클로드 안내 문서 세팅**(`docs/claude-feedback-guide`): `docs/FEEDBACK.md`(외부 피드백·조언 기록 — 반영 대기 / 반영 완료 / 보류 3구역 + 작성 규칙) · `CLAUDE.md`(AGENTS.md 연결) · `AGENTS.md`에 피드백 문서 1줄 안내 | Phase 1 |
+| 2026-12-06 | 치즈 | **담당 반 배정·TV 보드 실데이터·가정통신문·제출물**(`feat/membership-board-newsletters`): `/admin` 메뉴·`/teacher` 승인 탭 **담당 반 배정** 패널(`memberships` insert/역할 변경/해제, 담임 중복 방지, `classes.homeroom_teacher_id`·`profiles.role` 동기화), TV 보드 `useBoardData`(classes·profiles·timetable_overrides + Realtime, NEIS 키 없으면 변경만·안내, 로그인 전 미리보기), 학생 `가정통신문` 섹션·`/newsletters` 목록·`/newsletters/:id` 상세, `submissions` 제출 체크 upsert. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · 헤드리스 Chrome 스크린샷(1440×900 보드·대시보드, 390×844 가정통신문·체크리스트) | Phase 3-B |

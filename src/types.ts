@@ -84,6 +84,27 @@ export interface ChecklistItem {
   subject: string;
   due: string;
   note?: string;
+  /** 서버 `submissions`와 연결된 수행평가·과제 id (서버 모드에서만 채워진다) */
+  assessmentId?: string;
+  /** 내가 제출 완료로 체크했는지 (서버 모드) */
+  submitted?: boolean;
+}
+
+/* ------------------------------------------------------------------ *
+ * 가정통신문 (school newsletters)
+ *  - 교장·교감이 등록하고, 학생은 학년 대상이면 읽는다 (RLS)
+ * ------------------------------------------------------------------ */
+
+export interface Newsletter {
+  id: string;
+  title: string;
+  summary: string;
+  body: string;
+  attachments: NoticeAttachment[];
+  /** null이면 전 학년 대상 */
+  targetGrade: number | null;
+  date: string;
+  isNew?: boolean;
 }
 
 export interface QaAnswer {

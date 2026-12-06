@@ -15,6 +15,7 @@ import type {
   ClassTimetable,
   ExamScope,
   Meal,
+  Newsletter,
   PrincipalMessage,
   QaItem,
   SchoolNotice,
@@ -124,6 +125,44 @@ export const schoolNotices: SchoolNotice[] = [
     summary: '학급별 보건 수업 일정은 학급 게시판을 확인하세요.',
     category: '일반',
     date: '2026-11-26',
+  },
+];
+
+/** 가정통신문 (학생 앱 미리보기) — 실제 등록 글은 Supabase `newsletters`가 우선한다 */
+export const newsletters: Newsletter[] = [
+  {
+    id: 'nl-1',
+    title: '2026학년도 2학기 기말고사 가정통신문',
+    summary: '기말고사 기간·준비물·결시생 안내를 학부모님께 알려 드립니다.',
+    body:
+      '학부모님께 알려 드립니다.\n\n2026학년도 2학기 기말고사를 12월 15일(화)부터 12월 17일(목)까지 실시합니다. 시험 기간 중 학생들이 건강하게 시험에 임할 수 있도록 가정에서도 살펴 주시기 바랍니다.\n\n1. 시험 기간: 2026년 12월 15일(화) ~ 12월 17일(목)\n2. 대상: 전 학년\n3. 준비물: 필기도구, 개인 물병(투명)\n4. 유의 사항: 시험 중 휴대전화·전자기기 사용 금지, 결시 시 담임 선생님께 사전 연락\n\n첨부된 안내문과 시험 시간표를 함께 확인해 주세요.',
+    attachments: [
+      { id: 'att-nl-1-1', name: '기말고사_가정통신문.pdf', format: 'PDF', sizeLabel: '312 KB' },
+      { id: 'att-nl-1-2', name: '결시생_안내.hwp', format: 'HWP', sizeLabel: '58 KB' },
+    ],
+    targetGrade: null,
+    date: '2026-12-05',
+    isNew: true,
+  },
+  {
+    id: 'nl-2',
+    title: '겨울방학 생활 안전 안내',
+    summary: '방학 중 교통안전·화재 예방·개인정보 보호 수칙을 안내합니다.',
+    body:
+      '겨울방학을 맞아 학생들이 안전하게 생활할 수 있도록 아래 내용을 안내합니다.\n\n· 외출 시 교통안전 수칙을 지키고, 늦은 시간 혼자 다니지 않습니다.\n· 난방기구 사용 시 화재 예방에 주의합니다.\n· 온라인 게임·메신저에서 개인정보를 알려 주지 않습니다.\n\n방학 중에도 학교 공지와 가정통신문을 확인해 주세요.',
+    attachments: [{ id: 'att-nl-2-1', name: '방학_생활안전_안내.hwp', format: 'HWP', sizeLabel: '74 KB' }],
+    targetGrade: null,
+    date: '2026-12-02',
+  },
+  {
+    id: 'nl-3',
+    title: '3학년 진로 진학 설명회 안내',
+    summary: '12월 12일(금) 오후 6시, 본관 3층 시청각실에서 열립니다.',
+    body:
+      '3학년 학생과 학부모님을 모시고 진로 진학 설명회를 엽니다.\n\n· 일시: 2026년 12월 12일(금) 오후 6시\n· 장소: 본관 3층 시청각실\n· 내용: 고등학교 선택 기준, 진학 일정, 상담 신청 방법\n\n참석을 원하시는 학부모님은 12월 10일까지 담임 선생님께 알려 주세요.',
+    attachments: [],
+    targetGrade: 3,
+    date: '2026-11-30',
   },
 ];
 
