@@ -40,11 +40,21 @@ export interface Meal {
   /** 예: '중식' */
   type: string;
   calories: string;
+  /** 메뉴 이름 (알레르기 번호 표기 제거) — 목록·미리보기용 */
   dishes: string[];
+  /** 메뉴별 알레르기 번호 — 접시 단위 경고에 쓴다 (없으면 `dishes`+`allergens`로 대체) */
+  dishItems?: MealDish[];
   /** 알레르기 유발 식품 번호 (NEIS 표기) */
   allergens: string[];
   /** 원산지·영양 정보 등 보조 문구 */
   note?: string;
+}
+
+/** 급식 한 접시 — 이름과 그 접시에 든 알레르기 번호 */
+export interface MealDish {
+  name: string;
+  /** 알레르기 유발 식품 번호 1~19 ('1' ~ '19') */
+  allergens: string[];
 }
 
 export type AcademicEventKind = '시험' | '행사' | '방학' | '기타';
