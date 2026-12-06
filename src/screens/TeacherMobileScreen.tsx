@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../components/Card';
 import GradientBackdrop from '../components/GradientBackdrop';
 import LiveApprovalPanels from '../components/LiveApprovalPanels';
+import NewsletterStatusCard from '../components/NewsletterStatusCard';
 import OfficeHoursCard from '../components/OfficeHoursCard';
 import Pill from '../components/Pill';
 import TeacherAssignmentPanel from '../components/TeacherAssignmentPanel';
@@ -221,6 +222,8 @@ function HomeSection({
           <StatCard label="Q&A 질문" value={summary.openQuestions} caption="답변 대기" />
         </View>
       </Card>
+
+      {caps.approveStudents || caps.viewAllClasses ? <NewsletterStatusCard /> : null}
 
       <Card style={s.card}>
         <Text style={s.cardTitle}>TV 보드</Text>

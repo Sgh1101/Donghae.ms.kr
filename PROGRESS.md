@@ -1,7 +1,9 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(21시 라운드 — 오늘 달라진 것·학부모 화면·다중 단톡방/1:1·개인정보처리방침, PR #30·#31·#32)**
+> 마지막 갱신: **2026-12-06 · 치즈(22시 라운드 — 교사 폼 확장(대상 학년·신청/회신 마감)·가정통신문 회신 현황·다중 단톡방/1:1 개인톡/근무시간 Supabase 연동·인수인계 문서)**
+
+> 📘 **새로 합류하는 개발자·에이전트는 [`docs/HANDOFF.md`](./docs/HANDOFF.md)를 먼저 읽으세요** — 화면 3종·DB `0001`~`0009`·권한·폴백 규칙·임시 패키지 ID 변경 지침·남은 일이 한 문서에 정리되어 있습니다.
 
 **현재 단계: Phase 3-B — Supabase 클라이언트 실연결 + 교사 담당 반 배정·TV 보드 실데이터·가정통신문/제출물 화면까지 완료.**
 **다음 단계: Supabase SQL Editor에서 `0002`·`0003`·`seed_donghae.sql` 적용 → Confirm email 설정 결정 → Vercel 재배포 후 실기기/웹 스모크 테스트(학생 가입→담임 승인→교사 반 배정→보드·가정통신문·제출물 확인), NEIS 인증키 발급(보드 정규 시간표)**
@@ -101,6 +103,7 @@
 - [x] `PROGRESS.md` (이 문서)
 - [x] Expo SDK 58 + TypeScript 골격 (`package.json`, `tsconfig.json`, `app.json`, `App.tsx`, `index.ts`)
 - [x] 앱 이름 **`동해온`**(Donghae On), Android 패키지 `com.sgh1101.classboard` (slug·package는 기존 호환 유지)
+  - **임시 패키지 ID입니다.** 학교 정식 세팅 시 `app.json`의 `expo.android.package`·`expo.ios.bundleIdentifier`(＋`slug`·`scheme`·EAS `projectId`)를 한 번에 바꿔야 하며, **Play Console 첫 업로드 전에 확정**해야 합니다(출시 후 변경 불가). 절차는 [`docs/HANDOFF.md`](./docs/HANDOFF.md) 2절.
 - [x] **`targetSdkVersion: 36`** (`expo-build-properties`) 설정
 - [x] `eas.json` (production = `.aab`, preview = `.apk`)
 - [x] 디자인 토큰 `src/theme.ts` (배경 `#F2F2F7` / 카드 `#FFFFFF` / 포인트 `#007AFF`) — Apple HIG v2: 라이트·다크 팔레트, `useColors()`, 텍스트 스타일·터치/아이콘 토큰
@@ -303,14 +306,16 @@
 - **교시 시각은 `src/data/bellSchedule.ts` 한 곳**에서만 고칩니다(학생 앱·TV 보드·NEIS 어댑터 기본값이 함께 움직입니다). 학기 초 학교가 시각을 바꾸면 이 파일만 수정하세요.
 - 시간표·학사일정은 **샘플**이며, 임시변경 날짜는 데모가 보이도록 "이번 주"로 계산합니다. **급식은 학교 홈페이지 공개 식단 스냅샷**(2026-12-01~2027-01-06, 25일)을 씁니다.
 - **반 톡** 메시지·차단·신고는 **메모리 상태**입니다. 앱을 끄면 샘플 대화로 돌아가고, 신고는 서버에 접수되지 않습니다(Phase 3에서 관리자 서버·24시간 검토 절차 연결). 관리자 모드 토글도 지금은 코드 확인 없이 켜지는 데모입니다.
-- **다중 단톡방·선생님 1:1 개인톡은 화면 상태(방별 미리보기)만 연결**되어 있습니다. 반 톡만 서버(`messages`)와 연결되고, 교사 단톡·임원방·동아리·개인톡은 `0007_parent_rooms_direct_chat.sql` 적용 후 `chat_rooms`·`direct_messages`로 이어 붙입니다.
-- **선생님 개인톡 상담 시간은 기기 저장**(`donghaeon.officeHours.v1`, 기본 08:30~16:30)입니다. 0007의 `teacher_office_hours`를 적용하면 선생님 계정 값이 모든 학생에게 적용됩니다. 근무시간 외 자동 안내 문구는 확정 문장 그대로입니다.
+- **다중 단톡방·선생님 1:1 개인톡·근무시간은 서버(0007)에 연결되었습니다**(2026-12-06 22시). 반 톡은 기존 `messages.class_id`, 교사·임원·동아리 방은 `chat_rooms`+`chat_room_members`+`messages.room_id`, 개인톡은 `direct_messages`를 씁니다(`src/data/useRoomChat.ts`). 서버 모드에서 내가 참여한 방이 없으면 샘플 방을 그대로 보여 주고, 개인톡 상대는 우리 반 담임·이미 대화한 선생님만 나옵니다(학생은 같은 반 프로필만 읽을 수 있어 다른 반 선생님 목록은 노출하지 않음).
+- **선생님 개인톡 상담 시간은 `teacher_office_hours`에 저장**됩니다(기본 08:30~16:30). 선생님이 `/teacher` 홈·설정에서 바꾸면 학생·학부모 개인톡에 바로 적용되고, 미로그인·서버 미적용에서는 기기 저장(`donghaeon.officeHours.v1`)으로 동작합니다. 근무시간 외 자동 안내 문구는 확정 문장 그대로입니다.
 - **학부모 가입은 0007 적용 전까지 Auth 계정만** 만들어지고 프로필·소속은 만들어지지 않습니다(앱이 "0007 적용 후 다시 로그인" 안내). 미리보기(설정 → 보기 화면)에서는 학부모 화면을 바로 볼 수 있습니다.
 - **계정 탈퇴는 접수만** 합니다(기기 저장 + 로그인 상태면 0008 RPC). 실제 Auth 계정 삭제는 service_role이 필요한 운영 절차로 남겨 두었습니다 — 앱이 되돌릴 수 없는 삭제를 직접 실행하지 않습니다.
 - **개인정보처리방침 문구는 초안**입니다. 실제 학교 운영 전에 개인정보 보호책임자·문의처·보관 기간을 학교가 확인해야 하고, Play 스토어에는 공개 주소(`/privacy`)를 등록해야 합니다.
 - 제출 체크리스트는 **앱을 끄면 초기화**됩니다. (Phase 2에서 AsyncStorage)
-- **공지·가정통신문의 새 필드는 마이그레이션 `0005`·`0006`을 적용해야 서버에 저장됩니다.** 미적용이어도 앱은 동작합니다 — 0005가 없으면 공지의 학년·마감이 `null`(전 학년·마감 없음)로, 0006이 없으면 통신문 동의/제출 체크가 기기 저장만으로 유지됩니다. 적용 후 **새로 등록하는 글**부터 값이 붙고, 0006은 담임·교장이 제출 현황을 읽을 수 있습니다(교사 화면은 후속).
-- **P4~P7의 데이터 한계**: 공지 학년·마감과 가정통신문 동의 값은 **교사 등록 폼에 아직 입력 칸이 없어** 샘플·직접 SQL로만 채워집니다. 방학 과제는 학급 실제 공지가 아닌 예시이고, `/guide`는 2026학년도 공개 자료(대표번호·교실 배치도·상벌점) 기준입니다. 개인 이름·개인 번호는 넣지 않았습니다.
+- **공지·가정통신문의 새 필드는 교사 등록 폼에서 입력합니다**(2026-12-06 22시). 공지 폼에 **대상 학년 다중 선택(전체/1·2·3학년)·신청 마감일·신청 방법**, 가정통신문 폼에 **대상 학년 다중 선택·회신 필요 여부(없음/동의/제출)·회신 마감일**이 생겼고 `supabaseRepo`가 `notices.target_grades`·`apply_deadline`·`apply_method`, `newsletters.target_grades`·`requires_response`·`response_kind`·`response_deadline`으로 저장합니다. 다중 선택 값은 `'1학년,2학년'`처럼 폼에 담았다가 `[1,2]`로 변환합니다. 0006 제약상 '회신 없음'이면 종류·기한을 `null`로 보냅니다.
+- **가정통신문 회신 현황 카드**가 `/teacher` 홈·`/admin` 대시보드에 있습니다 — 회신 필요 통신문별 **제출 n명 / 미제출 n명 / 대상 n명**. 분모는 내가 볼 수 있는 승인 학생(담임=담당 반, 교장·교감=학교 전체) 중 대상 학년이며, 앱 체크는 학생의 자기 기록이라 실제 서류 수합은 학교가 확인해야 합니다.
+- **0005·0006 미적용 서버에서도 등록이 죽지 않습니다** — `createNotice`·`createNewsletter`가 새 컬럼 → 원문 링크 → 최소 컬럼 순으로 시도하고 '없는 컬럼' 오류에서만 내려갑니다. 미적용이면 공지는 학년·마감이 `null`(전 학년·마감 없음), 통신문 동의/제출은 기기 저장만으로 유지됩니다.
+- **P4~P7의 데이터 한계**: 방학 과제는 학급 실제 공지가 아닌 예시이고, `/guide`는 2026학년도 공개 자료(대표번호·교실 배치도·상벌점) 기준입니다. 개인 이름·개인 번호는 넣지 않았습니다.
 - **급식 스냅샷은 달이 바뀌면 갱신해야 합니다** — `src/data/mealSnapshot.ts`의 마지막 날짜(2027-01-06) 이후는 화면에 "등록된 식단이 없어요"로 나옵니다. NEIS 인증키를 넣으면 실시간으로 바뀝니다.
 - 학사일정은 **샘플**입니다. 날짜가 실제 학사와 다를 수 있습니다.
 - 스플래시 화면은 기본 흰 화면입니다. 로고는 Phase 2에서 `expo-splash-screen` 플러그인으로 추가.
@@ -373,3 +378,4 @@
 | 2026-12-06 | 치즈 | **다중 단톡방·선생님 1:1 개인톡·근무시간·개인정보처리방침**(`feat/chat-rooms-privacy`, PR #32 `ce1b430`): `반 톡` 상단 방 전환(반 톡·교사·임원·동아리·개인톡), `OfficeHoursCard`(기본 08:30~16:30·근무시간 외 자동 안내 "지금은 선생님 근무시간 외예요…"), 1:1 방에서 자동 안내 말풍선, `/privacy`(수집 항목·보관/파기·14세 미만 보호자 동의·탈퇴 요청/확인 흐름·문의처), 설정·로그인·가입 링크, 가입 화면 14세 미만 동의 체크, `0007_parent_rooms_direct_chat.sql`(parent 역할·parent_links·teacher_office_hours·chat_rooms/멤버·messages.room_id·direct_messages·register_parent, pglast 63문장) · `0008_guardian_consent_and_deletion.sql`(guardian_consents·account_deletion_requests·RPC, pglast 21문장) | Phase 2·3 |
 | 2026-12-06 | 치즈 | **실DB 마이그레이션 `0004`~`0008` 적용·검증 + 프로덕션 확인**: 관리 API(`/v1/projects/{ref}/database/query`)로 0004·0005·0006·0007·0008 순서 실행(모두 성공) → 테이블 23개(신규 8: newsletter_submissions·parent_links·teacher_office_hours·chat_rooms·chat_room_members·direct_messages·guardian_consents·account_deletion_requests)·RPC 27개(`register_parent`·`ensure_class_chat_room`·`record_guardian_consent`·`request_account_deletion` 포함) 확인, 신규 테이블 전부 RLS·정책 있음, 컬럼(`newsletters.source_url`·`target_grades`·`requires_response`·`response_kind`·`response_deadline`, `notices.target_grades`·`apply_deadline`·`apply_method`, `messages.room_id`·`deleted_at`) 확인. `https://donghaeon.vercel.app` `/`·`/privacy`·`/teacher`·`/admin` 200, 상단 배지 "서버 연결됨"(미리보기 경고 사라짐) 확인 | Phase 3 |
 | 2026-12-06 | 치즈 | **`0009_grant_authenticated_on_new_tables.sql`**: 0006~0008 신규 8개 테이블에 `authenticated` GRANT가 없어 RLS 전 단계에서 `42501`이 나던 문제 수리(select·insert·update·delete 부여, anon은 계속 전면 차단, service_role 전체). 실DB 적용 후 `has_table_privilege('authenticated', …)` 8개 모두 true·`anon` false 확인. 새 테이블을 만드는 마이그레이션은 GRANT를 함께 넣는다는 규칙을 PROGRESS에 남김 | Phase 3 |
+| 2026-12-06 | 치즈 | **교사 폼 확장·가정통신문 회신 현황·다중방/개인톡/근무시간 실연동**(`feat/forms-rooms-dm-db`): ① 공지 폼에 대상 학년 다중 선택(`notices.target_grades`)·신청 마감일(`apply_deadline`)·신청 방법(`apply_method`), 가정통신문 폼에 대상 학년·회신 필요 여부(없음/동의/제출 → `requires_response`·`response_kind`)·회신 마감일(`response_deadline`) — `TeacherFormField.kind='multi'`·`allChoice`와 `parseGrades()`, 0006 제약(회신 없음 → 종류·기한 null) 준수, 이전 서버 컬럼 폴백 ② `NewsletterStatusCard`(제출/미제출/대상 인원, 담임=담당 반·관리자=학교 전체) ③ `useRoomChat.ts`(`useChatRoomDirectory`·`useRoomChat`·`useDirectPeers`·`useDirectChat`)와 `supabaseRepo`의 `chat_rooms`·`chat_room_members`·`messages.room_id`·`direct_messages`·`teacher_office_hours` 어댑터(Realtime 구독 포함), 반 톡은 기존 `messages.class_id` 경로 유지 ④ `OfficeHoursCard` 서버 저장 + `useTeacherOfficeHours`로 상대 선생님 시간 읽기 ⑤ `docs/HANDOFF.md`(패키지 ID 변경 지침·0001~0009·학부모/개인톡/다중방/privacy 최종 구성·폴백·남은 일). `tsc` 0건 · Expo Doctor 18/18 · Web/Android export · 390×844·1440×900 스크린샷 | Phase 2·3 |

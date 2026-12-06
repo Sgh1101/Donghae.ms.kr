@@ -379,10 +379,14 @@ export function FormPreview({
   const [busy, setBusy] = useState(false);
   const caps = capabilitiesFor(role);
 
-  /** '학교 전체'·'전체 학년'은 교장·교감만 고를 수 있다 (RLS와 같은 기준) */
+  /** '학교 전체'·'전체 학년'은 교장·교감만 고를 수 있다 (RLS와 같은 기준)
+   *  — 대상 학년 다중 선택('multi')의 '전체 학년'은 범위 제한이 아니라 "학년 제한 없음"이라 그대로 둔다. */
   const choicesFor = (field: TeacherFormField): string[] =>
     (field.choices ?? []).filter(
-      (choice) => caps.schoolWideWrite || (choice !== '학교 전체' && choice !== '전체 학년'),
+      (choice) =>
+        field.kind === 'multi' ||
+        caps.schoolWideWrite ||
+        (choice !== '학교 전체' && choice !== '전체 학년'),
     );
 
   const setField = (key: string, value: string) => {
@@ -500,7 +504,41 @@ function FieldPreview({
   return (
     <View style={s.field}>
       <Text style={s.fieldLabel}>{field.label}</Text>
-      {field.kind === 'choice' ? (
+      {field.kind === 'multi' ? (
+        <View style={s.choiceRow}>
+          {choices.map((choice) => {
+            const selected = value.split(',').map((item) => item.trim()).filter(Boolean);
+            const active = selected.includes(choice);
+            const toggle = () => {
+              // '전체'를 고른다는 나머지 선택을 지운다 (전체 + 1학년 같은 모순을 막음)
+              if (field.allChoice && choice === field.allChoice) {
+                onChange(active ? '' : choice);
+                return;
+              }
+              const withoutAll = selected.filter((item) => item !== field.allChoice);
+              const next = withoutAll.includes(choice)
+                ? withoutAll.filter((item) => item !== choice)
+                : [...withoutAll, choice];
+              onChange(next.join(','));
+            };
+            return (
+              <Pressable
+                key={choice}
+                onPress={toggle}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: active }}
+                accessibilityLabel={`${field.label} ${choice}`}
+                style={({ pressed }) => [s.choiceChip, active && s.choiceChipActive, pressed && s.pressed]}
+              >
+                {active ? (
+                  <Ionicons name="checkmark" size={13} color={c.blueOnSoft} />
+                ) : null}
+                <Text style={[s.choiceText, active && s.choiceTextActive]}>{choice}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : field.kind === 'choice' ? (
         <View style={s.choiceRow}>
           {choices.map((choice) => {
             const active = value === choice;

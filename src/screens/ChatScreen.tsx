@@ -28,9 +28,10 @@ import {
   directRoomOf,
   type ChatRoom,
 } from '../data/chatRooms';
-import { useOfficeHours } from '../data/officeHours';
+import { isWithinOfficeHours, officeHoursNotice, useOfficeHours, useTeacherOfficeHours } from '../data/officeHours';
 import { useKeyboardVisible } from '../utils/useKeyboardVisible';
 import { useClassChat } from '../data/useClassChat';
+import { useChatRoomDirectory, useDirectChat, useDirectPeers, useRoomChat } from '../data/useRoomChat';
 import { useAuth } from '../state/AuthProvider';
 import { describeSupabaseError } from '../lib/supabase';
 import {
@@ -121,6 +122,9 @@ export default function ChatScreen() {
   const auth = useAuth();
   const chat = useClassChat();
   const office = useOfficeHours();
+  /** 서버 단톡방·1:1 개인톡 (0007) — 미로그인·미적용이면 비활성 */
+  const directory = useChatRoomDirectory();
+  const directPeers = useDirectPeers();
 
   /** 지금 보고 있는 방 — 'class'가 기본, 선생님 1:1은 'direct-<teacherId>' */
   const [activeRoomId, setActiveRoomId] = useState('class');
@@ -130,22 +134,61 @@ export default function ChatScreen() {
   );
   const [teacherPickerOpen, setTeacherPickerOpen] = useState(false);
 
+  /** 방 목록 — 서버에 내가 참여한 단톡방이 있으면 그것을, 없으면 샘플 방을 쓴다 */
+  const roomList: ChatRoom[] = useMemo(() => {
+    const classRoom = CHAT_ROOMS[0];
+    const serverRooms = directory.enabled ? directory.rooms : [];
+    return [classRoom, ...(serverRooms.length > 0 ? serverRooms : CHAT_ROOMS.slice(1))];
+  }, [directory.enabled, directory.rooms]);
+
+  /** 개인톡 상대 — 서버 모드에서는 우리 반 담임·이미 대화한 선생님만 나온다 */
+  const directTeachers = directory.enabled ? directPeers.peers : DIRECT_TEACHERS;
+
   const activeRoom: ChatRoom = useMemo(() => {
-    const found = CHAT_ROOMS.find((room) => room.id === activeRoomId);
+    const found = roomList.find((room) => room.id === activeRoomId);
     if (found) return found;
     const teacherId = activeRoomId.replace(/^direct-/, '');
-    const teacher = DIRECT_TEACHERS.find((item) => item.id === teacherId);
-    return teacher ? directRoomOf(teacher) : CHAT_ROOMS[0];
-  }, [activeRoomId]);
+    const teacher = directTeachers.find((item) => item.id === teacherId);
+    return teacher ? directRoomOf(teacher) : roomList[0] ?? CHAT_ROOMS[0];
+  }, [activeRoomId, roomList, directTeachers]);
   const isClassRoom = activeRoom.kind === 'class';
   const isDirectRoom = activeRoom.kind === 'direct';
+  const isRoomRoom = !isClassRoom && !isDirectRoom;
+  const activeTeacher = isDirectRoom ? activeRoom.teacher ?? null : null;
+
+  /** 서버 단톡방·1:1 대화 훅 — 해당 방이 아니면 roomId/teacher가 null이라 비활성 */
+  const roomChat = useRoomChat(isRoomRoom && activeRoom.serverBacked ? activeRoom.id : null);
+  const directChat = useDirectChat(activeTeacher);
+
+  /** 상대 선생님의 서버 상담 시간 (없으면 기기 기본값) */
+  const teacherOffice = useTeacherOfficeHours(
+    isDirectRoom && auth.serverMode ? activeTeacher?.id ?? null : null,
+  );
+  const directHours = isDirectRoom && teacherOffice.hours ? teacherOffice.hours : office.hours;
+  const directOpenNow = isDirectRoom ? isWithinOfficeHours(directHours) : office.openNow;
+  const directOutOfOffice = isDirectRoom ? officeHoursNotice(directHours) : null;
 
   /** 반 톡(기본방)이 서버와 연결되지 않았을 때는 샘플 대화가 threads['class']에 들어 있다. */
-  const messages = isClassRoom && chat.enabled ? chat.messages : threads[activeRoom.id] ?? [];
+  const messages =
+    isClassRoom && chat.enabled
+      ? chat.messages
+      : isDirectRoom && directChat.enabled
+        ? directChat.messages
+        : isRoomRoom && roomChat.enabled
+          ? roomChat.messages
+          : threads[activeRoom.id] ?? [];
   const setMessages = useCallback<React.Dispatch<React.SetStateAction<ChatMessage[]>>>(
     (updater) => {
       if (isClassRoom && chat.enabled) {
         chat.setMessages(updater);
+        return;
+      }
+      if (isDirectRoom && directChat.enabled) {
+        directChat.setMessages(updater);
+        return;
+      }
+      if (isRoomRoom && roomChat.enabled) {
+        roomChat.setMessages(updater);
         return;
       }
       setThreads((previous) => {
@@ -154,7 +197,18 @@ export default function ChatScreen() {
         return { ...previous, [activeRoom.id]: next };
       });
     },
-    [isClassRoom, chat.enabled, chat.setMessages, activeRoom.id],
+    [
+      isClassRoom,
+      chat.enabled,
+      chat.setMessages,
+      isDirectRoom,
+      directChat.enabled,
+      directChat.setMessages,
+      isRoomRoom,
+      roomChat.enabled,
+      roomChat.setMessages,
+      activeRoom.id,
+    ],
   );
   const [draft, setDraft] = useState('');
   const [noticeExpanded, setNoticeExpanded] = useState(false);
@@ -208,6 +262,18 @@ export default function ChatScreen() {
     if (chat.error) showStatus(chat.error);
   }, [chat.error, showStatus]);
 
+  useEffect(() => {
+    if (directChat.error) showStatus(directChat.error);
+  }, [directChat.error, showStatus]);
+
+  useEffect(() => {
+    if (roomChat.error) showStatus(roomChat.error);
+  }, [roomChat.error, showStatus]);
+
+  useEffect(() => {
+    if (directory.error) showStatus(directory.error);
+  }, [directory.error, showStatus]);
+
   const trimmedQuery = query.trim();
 
   const visibleMessages = useMemo(
@@ -222,12 +288,38 @@ export default function ChatScreen() {
 
   const canSend = draft.trim().length > 0;
 
+  /** 근무시간 외 1:1 메시지 — 자동 안내 말풍선을 잠시 뒤에 남긴다 */
+  const appendAutoNoticeIfNeeded = () => {
+    if (!isDirectRoom || !directOutOfOffice) return;
+    const autoNotice = directOutOfOffice;
+    setTimeout(() => {
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: `auto-${Date.now()}`,
+          authorId: 'system',
+          authorName: '자동 안내',
+          role: 'student',
+          text: autoNotice,
+          createdAt: nowHHMM(),
+          unread: 0,
+        },
+      ]);
+    }, 350);
+    showStatus('근무시간 외라 자동 안내를 함께 남겼어요. 다음 근무시간에 확인 후 답변드려요.');
+  };
+
   const handleSend = () => {
     const text = draft.trim();
     if (!text) return;
     if (isClassRoom && chat.enabled) {
       // 서버 모드: 보낸 즉시 말풍선을 그리고, 저장 실패하면 훅이 되돌린다.
       void chat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
+    } else if (isDirectRoom && directChat.enabled) {
+      void directChat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
+      appendAutoNoticeIfNeeded();
+    } else if (isRoomRoom && roomChat.enabled) {
+      void roomChat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
     } else {
       const sentAt = nowHHMM();
       setMessages((prev) => [
@@ -246,8 +338,8 @@ export default function ChatScreen() {
       ]);
 
       // 선생님 1:1 개인톡이 근무시간 외면 자동 안내를 바로 남긴다.
-      if (isDirectRoom && office.outOfOfficeNotice) {
-        const autoNotice = office.outOfOfficeNotice;
+      if (isDirectRoom && directOutOfOffice) {
+        const autoNotice = directOutOfOffice;
         setTimeout(() => {
           setMessages((prev) => [
             ...prev,
@@ -550,7 +642,7 @@ export default function ChatScreen() {
                   ? `${auth.classLabel ?? '내 반'} · 실시간 연결`
                   : `${schoolProfile.classLabel} · ${classChatMemberCount}명`
                 : isDirectRoom
-                  ? `${activeRoom.teacher?.subject ?? ''} · 상담 ${office.hours.start}~${office.hours.end}`
+                  ? `${activeRoom.teacher?.subject ?? ''} · ${directOpenNow ? '상담 가능' : '근무시간 외'} ${directHours.start}~${directHours.end}`
                   : `${activeRoom.description} · ${activeRoom.memberCount}명`}
             </Text>
           </View>
@@ -601,7 +693,7 @@ export default function ChatScreen() {
           contentContainerStyle={styles.roomBar}
           accessibilityLabel="대화방 선택"
         >
-          {CHAT_ROOMS.map((room) => {
+          {roomList.map((room) => {
             const selected = room.id === activeRoom.id;
             return (
               <Pressable
@@ -769,12 +861,12 @@ export default function ChatScreen() {
         ) : null}
 
         {/* 선생님 근무시간 안내 — 1:1 개인톡에서 근무시간 외에만 보여 준다 */}
-        {isDirectRoom && office.outOfOfficeNotice ? (
+        {isDirectRoom && directOutOfOffice ? (
           <View style={styles.officeBanner} accessibilityLiveRegion="polite">
             <Ionicons name="moon-outline" size={16} color={c.orangeOnSoft} />
             <View style={styles.officeBannerText}>
               <Text style={styles.officeBannerTitle}>근무시간 외</Text>
-              <Text style={styles.officeBannerBody}>{office.outOfOfficeNotice}</Text>
+              <Text style={styles.officeBannerBody}>{directOutOfOffice}</Text>
             </View>
           </View>
         ) : null}
@@ -851,9 +943,14 @@ export default function ChatScreen() {
             <View style={styles.sheetHandle} />
             <Text style={styles.sheetTitle}>선생님 1:1 개인톡</Text>
             <Text style={styles.sheetCaption}>
-              상담 가능 시간 {office.hours.start}~{office.hours.end} · 근무시간 외에는 자동 안내를 남겨요.
+              상담 가능 시간 {directHours.start}~{directHours.end} · 근무시간 외에는 자동 안내를 남겨요.
             </Text>
-            {DIRECT_TEACHERS.map((teacher) => {
+            {directTeachers.length === 0 ? (
+              <Text style={styles.pickerNote}>
+                담임 선생님이 배정되고 반 소속이 승인되면 개인톡을 열 수 있어요.
+              </Text>
+            ) : null}
+            {directTeachers.map((teacher) => {
               const roomId = `direct-${teacher.id}`;
               const selected = activeRoom.id === roomId;
               return (
