@@ -47,9 +47,9 @@
 
 ---
 
-## 3. DB 구조 — 마이그레이션 `0001`~`0016`
+## 3. DB 구조 — 마이그레이션 `0001`~`0021`
 
-적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **`0001`~`0020` + `seed_donghae.sql`이 적용되어 있습니다**(2026-12-07 치즈 적용·검증). `0013`~`0017`은 2026-12-07 Management API로 순서대로 실행했고, 적용 중 발견한 `0018`(service_role GRANT)·`0019`(제출물 교차 열람)·`0020`(학부모 반 톡)도 같은 날 적용했습니다. 다른 서버에 옛 `0013`을 적용한 적이 있으면 `guard_notice_question_update`를 다시 만들어야 합니다. 남은 사람 할 일은 [`docs/LAUNCH.md`](./LAUNCH.md)에 있습니다.
+적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **`0001`~`0021` + `seed_donghae.sql`이 적용되어 있습니다**(2026-12-07 치즈 적용·검증). `0013`~`0017`은 2026-12-07 Management API로 순서대로 실행했고, 적용 중 발견한 `0018`(service_role GRANT)·`0019`(제출물 교차 열람)·`0020`(학부모 반 톡), 회장 확정으로 넣은 `0021`(학생↔학부모 1:1)도 같은 날 적용했습니다. 다른 서버에 옛 `0013`을 적용한 적이 있으면 `guard_notice_question_update`를 다시 만들어야 합니다. 남은 사람 할 일은 [`docs/LAUNCH.md`](./LAUNCH.md)에 있습니다.
 
 | 파일 | 내용 | 핵심 |
 | --- | --- | --- |
@@ -73,6 +73,7 @@
 | `0018_service_role_neis_grants.sql` | neis-sync service_role 권한 (실DB 적용 2026-12-07) | `postgres` 기본 권한 때문에 비어 있던 service_role DML을 함수가 쓰는 표만 연다(schools·classes select, school_events·neis_* DML, neis_sync_state upsert) |
 | `0019_submissions_private_select.sql` | 제출물 교차 열람 차단 (실DB 적용 2026-12-07) | `submissions_select`: 학생은 자기 행만, 담임·교과·교장·교감은 그 반 전체 |
 | `0020_class_chat_members_only.sql` | 반 톡 구성원 제한 (실DB 적용 2026-12-07) | `is_class_chat_member`로 반 톡 읽기·쓰기를 학생·담임·교과·관리자만. 학부모 제외 |
+| `0021_block_student_parent_dm.sql` | 학생↔학부모 1:1·프로필 차단 (실DB 적용 2026-12-07) | `is_student_parent_pair` 판정을 `shares_approved_class`·`can_direct_message`·`profiles_select_classmate`·`direct_messages` SELECT/INSERT에 넣었다. 자기 부모·자녀 포함. 학생↔담임·교과·관리자, 학부모↔자녀 담임은 그대로 |
 
 **규칙**
 - **새 테이블을 만드는 마이그레이션은 GRANT도 함께 넣는다.** 0001이 테이블 이름을 하나씩 적어 권한을 준 탓에, 0006~0008 테이블은 RLS 정책이 있어도 `42501 permission denied`가 났고 0009에서 고쳤다.
