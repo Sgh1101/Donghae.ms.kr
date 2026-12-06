@@ -392,7 +392,9 @@ export default function SchoolScreen() {
             onPress={() => navigation.navigate('NewsletterDetail', { newsletterId: newsletter.id })}
             accessibilityRole="button"
             accessibilityLabel={`${newsletter.title}, ${newsletter.date}${
-              newsletter.targetGrade ? `, ${newsletter.targetGrade}학년 대상` : ', 전 학년'
+              targetGradesOf(newsletter).length > 0
+                ? `, ${targetGradesLabel(targetGradesOf(newsletter))} 대상`
+                : ', 전 학년'
             }`}
             style={({ pressed }) => [
               styles.noticeRow,
@@ -402,9 +404,12 @@ export default function SchoolScreen() {
           >
             <View style={styles.noticeTop}>
               <Pill
-                label={newsletter.targetGrade ? `${newsletter.targetGrade}학년` : '전 학년'}
-                tone={newsletter.targetGrade ? 'purple' : 'blue'}
+                label={targetGradesLabel(targetGradesOf(newsletter))}
+                tone={targetGradesOf(newsletter).length > 0 ? 'purple' : 'blue'}
               />
+              {newsletter.requiresResponse ? (
+                <Pill label={`${newsletter.responseKind ?? '동의'} 필요`} tone="orange" />
+              ) : null}
               {newsletter.isNew ? <Pill label="NEW" tone="blue" solid /> : null}
               <Text style={styles.noticeDate}>{newsletter.date}</Text>
             </View>

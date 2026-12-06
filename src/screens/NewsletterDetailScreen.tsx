@@ -8,9 +8,12 @@ import Pill from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { useContent } from '../state/ContentProvider';
+import { useNewsletterResponses } from '../data/useNewsletterResponses';
 import { sourceUrlHost } from '../data/newsletterSource';
 import type { RootStackParamList } from '../navigation/types';
 import { iconSize, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import { targetGradesLabel, targetGradesOf } from '../utils/audience';
+import { deadlineInfo, formatDeadlineLabel } from '../utils/deadline';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NewsletterDetail'>;
 
@@ -40,6 +43,7 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
   const { newsletters, source, loading } = useContent();
+  const { isDone, toggle, mode, error } = useNewsletterResponses();
   const newsletter = newsletters.find((item) => item.id === route.params.newsletterId);
 
   if (!newsletter) {
@@ -75,11 +79,15 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
   const paragraphs = newsletter.body.split('\n\n').filter((paragraph) => paragraph.trim().length > 0);
   /** 학교가 넣은 공식 홈 원문·인쇄 링크 (없으면 null) */
   const sourceUrl = newsletter.sourceUrl;
+  const grades = targetGradesOf(newsletter);
+  const responseKind = newsletter.responseKind ?? '동의';
+  const done = isDone(newsletter.id);
+  const deadline = newsletter.requiresResponse ? deadlineInfo(newsletter.responseDeadline) : null;
 
   return (
     <Screen
       title="가정통신문"
-      subtitle={newsletter.targetGrade ? `${newsletter.targetGrade}학년 대상` : '전 학년 대상'}
+      subtitle={`${targetGradesLabel(grades)} 대상`}
       right={
         <Pressable
           onPress={() => navigation.goBack()}
@@ -96,8 +104,8 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
       <Card>
         <View style={s.metaRow}>
           <Pill
-            label={newsletter.targetGrade ? `${newsletter.targetGrade}학년` : '전 학년'}
-            tone={newsletter.targetGrade ? 'purple' : 'blue'}
+            label={targetGradesLabel(grades)}
+            tone={grades.length > 0 ? 'purple' : 'blue'}
           />
           {newsletter.isNew ? <Pill label="NEW" tone="blue" solid /> : null}
           <Text style={s.date}>{newsletter.date}</Text>
@@ -105,6 +113,63 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
         <Text style={s.title}>{newsletter.title}</Text>
         {newsletter.summary ? <Text style={s.summary}>{newsletter.summary}</Text> : null}
       </Card>
+
+      {/* 동의서·제출 확인 — 체크는 기기에 저장되고, 로그인 학생은 서버(0006)에도 기록한다 */}
+      {newsletter.requiresResponse ? (
+        <Card>
+          <View style={s.responseHeader}>
+            <Pill label={done ? `${responseKind} 완료` : `${responseKind} 필요`} tone={done ? 'green' : 'orange'} solid={!done} />
+            {deadline && !done ? (
+              <Pill
+                label={deadline.label}
+                tone={deadline.days <= 1 ? 'red' : deadline.days <= 3 ? 'orange' : 'blue'}
+                solid={deadline.urgent}
+              />
+            ) : null}
+            {newsletter.responseDeadline ? (
+              <Text style={s.responseDeadline}>
+                회신 기한 {formatDeadlineLabel(newsletter.responseDeadline)}
+              </Text>
+            ) : null}
+          </View>
+          <Pressable
+            onPress={() => toggle(newsletter.id, responseKind)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: done }}
+            accessibilityLabel={`${newsletter.title} ${responseKind} 완료로 표시`}
+            style={({ pressed }) => [
+              s.responseCheck,
+              { borderColor: done ? c.green : c.separator, backgroundColor: done ? c.greenSoft : c.surface },
+              pressed && s.pressed,
+            ]}
+          >
+            <View
+              style={[
+                s.responseBox,
+                { borderColor: done ? c.green : c.hairline, backgroundColor: done ? c.green : 'transparent' },
+              ]}
+            >
+              {done ? <Ionicons name="checkmark" size={15} color={c.white} /> : null}
+            </View>
+            <View style={s.responseTextBlock}>
+              <Text style={[s.responseTitle, done && { color: c.greenOnSoft }]}>
+                {done ? `${responseKind} 완료로 표시했어요` : `${responseKind} 완료로 표시`}
+              </Text>
+              <Text style={s.responseHint}>
+                {done
+                  ? '다시 누르면 표시가 취소돼요.'
+                  : '보호자 서명이 끝난 뒤 눌러 주세요. 실제 제출은 선생님이 확인해요.'}
+              </Text>
+            </View>
+          </Pressable>
+          <Text style={s.responseSource}>
+            {mode === 'server'
+              ? '학교 서버에도 기록했어요. 선생님이 제출 현황을 볼 수 있어요.'
+              : '로그인 전이라 이 기기에만 저장했어요. 앱을 지우면 표시도 사라져요.'}
+            {error ? ` · 서버 저장 실패: ${error}` : ''}
+          </Text>
+        </Card>
+      ) : null}
 
       {/* 공식 홈 원문·인쇄 다운로드 — 학교가 링크를 넣은 가정통신문에만 뜬다 */}
       {sourceUrl ? (
@@ -219,6 +284,29 @@ function createStyles(c: Palette) {
     date: { ...typography.caption2, color: c.secondaryText, marginLeft: 'auto' },
     title: { ...typography.title2, color: c.text },
     summary: { ...typography.subhead, color: c.secondaryText, marginTop: spacing.sm, lineHeight: 22 },
+    responseHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.sm },
+    responseDeadline: { ...typography.caption, color: c.secondaryText, marginLeft: 'auto' },
+    responseCheck: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+      padding: spacing.s12,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+    },
+    responseBox: {
+      width: 24,
+      height: 24,
+      borderRadius: 8,
+      borderWidth: 1.5,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 1,
+    },
+    responseTextBlock: { flex: 1, gap: 2 },
+    responseTitle: { ...typography.subhead, fontWeight: '700', color: c.text },
+    responseHint: { ...typography.caption, color: c.secondaryText, lineHeight: 16 },
+    responseSource: { ...typography.caption2, color: c.tertiaryText, marginTop: spacing.sm, lineHeight: 15 },
     body: { gap: spacing.md },
     paragraph: { ...typography.body, color: c.text, lineHeight: 24 },
     printButton: {

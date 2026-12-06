@@ -123,8 +123,19 @@ export interface Newsletter {
   summary: string;
   body: string;
   attachments: NoticeAttachment[];
-  /** null이면 전 학년 대상 */
+  /** null이면 전 학년 대상 (기존 단일 필드 — 호환 유지) */
   targetGrade: number | null;
+  /**
+   * 대상 학년 배열. 값이 있으면 이 배열을 우선하고 `targetGrade`는 보조값이 된다.
+   * 예: `[1, 2]` → 1·2학년 (스마트기기 검사 동의처럼 여러 학년이 받는 통신문)
+   */
+  targetGrades?: number[] | null;
+  /** 동의서·제출이 필요한 통신문인지 */
+  requiresResponse?: boolean;
+  /** 회신·제출 기한 (`YYYY-MM-DD`) — 있으면 상세·목록에 D-day 배지 */
+  responseDeadline?: string | null;
+  /** 회신 종류 — '동의' | '제출' */
+  responseKind?: '동의' | '제출' | null;
   date: string;
   isNew?: boolean;
   /**
