@@ -138,7 +138,7 @@
 - **관리자 코드·알림·공지 등록 버튼은 화면만** 있고 실제 동작은 Phase 3입니다. (누르면 안내 Alert)
 - 제출 체크리스트는 **앱을 끄면 초기화**됩니다. (Phase 2에서 AsyncStorage)
 - 급식·학사일정은 **샘플**입니다. 날짜가 실제 학사와 다릅니다.
-- `app.json`의 `splash`는 배경색만 지정했습니다. 로고 이미지는 Phase 2에서 추가.
+- 스플래시 화면은 기본 흰 화면입니다. 로고는 Phase 2에서 `expo-splash-screen` 플러그인으로 추가.
 - EAS `projectId` 미연결 상태 — `eas build` 전에 `eas build:configure` 필요.
 
 ---
@@ -148,3 +148,4 @@
 | 날짜 | 에이전트 | 내용 | Phase |
 | --- | --- | --- | --- |
 | 2026-12-06 | 치즈 | 저장소 초기 세팅: README·AGENTS·PROGRESS·Expo TS 골격·3탭 UI | Phase 1 |
+| 2026-12-06 | 치즈 | 검증: `tsc --noEmit` 통과 · `expo-doctor` 20/20 · Android 번들 export 성공 | Phase 1 |

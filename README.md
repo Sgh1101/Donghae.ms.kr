@@ -122,6 +122,14 @@ npx expo start
 - 타입 검사: `npm run typecheck` (= `npx tsc --noEmit`)
 - 지금 단계에서는 별도 API 키가 필요 없습니다. 모든 화면이 `src/data/sample.ts`의 샘플 데이터로 뜹니다.
 
+**현재 검증 상태** (2026-12-06)
+
+| 검사 | 결과 |
+| --- | --- |
+| `npx tsc --noEmit` | ✅ 오류 0 |
+| `npx expo-doctor` | ✅ 20/20 통과 |
+| `npx expo export --platform android` | ✅ Android 번들 생성 성공 |
+
 ---
 
 ## 6. Android `.aab` 빌드 (Play 스토어 업로드용)

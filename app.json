@@ -6,10 +6,6 @@
     "orientation": "portrait",
     "scheme": "classboard",
     "userInterfaceStyle": "light",
-    "newArchEnabled": true,
-    "splash": {
-      "backgroundColor": "#FFFFFF"
-    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.sgh1101.classboard"
@@ -17,7 +13,6 @@
     "android": {
       "package": "com.sgh1101.classboard",
       "versionCode": 1,
-      "edgeToEdgeEnabled": true,
       "backgroundColor": "#F5F5F7"
     },
     "plugins": [
