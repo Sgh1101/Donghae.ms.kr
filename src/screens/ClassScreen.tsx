@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
 
 import Card from '../components/Card';
 import CheckRow from '../components/CheckRow';
@@ -13,10 +14,11 @@ import {
   assignments,
   checklistItems,
   examScopes,
-  qaItems,
   schoolProfile,
 } from '../data/sample';
-import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import { useQaStore } from '../data/QaContext';
+import type { ClassNavigationProp } from '../navigation/types';
+import { iconSize, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { QaItem } from '../types';
 
 function ddayTone(dday: number): 'red' | 'orange' | 'blue' {
@@ -26,10 +28,12 @@ function ddayTone(dday: number): 'red' | 'orange' | 'blue' {
 }
 
 export default function ClassScreen() {
+  const navigation = useNavigation<ClassNavigationProp>();
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [blockedIds, setBlockedIds] = useState<Record<string, boolean>>({});
+  const { items: qaItems, deleteQuestion } = useQaStore();
 
   const doneCount = useMemo(
     () => checklistItems.filter((item) => checkedItems[item.id]).length,
@@ -53,6 +57,13 @@ export default function ClassScreen() {
 
   const handleBlock = (item: QaItem) => {
     setBlockedIds((prev) => ({ ...prev, [item.id]: true }));
+  };
+
+  const handleDeleteQuestion = (item: QaItem) => {
+    Alert.alert('질문 삭제', '삭제한 질문은 되돌릴 수 없어요. 삭제할까요?', [
+      { text: '취소', style: 'cancel' },
+      { text: '삭제', style: 'destructive', onPress: () => deleteQuestion(item.id) },
+    ]);
   };
 
   return (
@@ -128,9 +139,7 @@ export default function ClassScreen() {
         title="공지 Q&A"
         caption="질문·답변 · 신고·차단 가능"
         actionLabel="질문하기"
-        onPressAction={() =>
-          Alert.alert('질문하기', '질문 작성 화면은 Phase 2에서 연결됩니다.')
-        }
+        onPressAction={() => navigation.navigate('QuestionForm', {})}
       />
       {visibleQa.length === 0 ? (
         <Card>
@@ -141,7 +150,7 @@ export default function ClassScreen() {
           <Card key={item.id} style={styles.qaCard}>
             <View style={styles.qaHeader}>
               <View style={styles.avatar}>
-                <Ionicons name="person" size={14} color={c.secondaryText} />
+                <Ionicons name="person" size={iconSize.footnote} color={c.secondaryText} />
               </View>
               <Text style={styles.qaAuthor}>{item.authorLabel}</Text>
               <Text style={styles.qaDate}>{item.createdAt}</Text>
@@ -151,7 +160,7 @@ export default function ClassScreen() {
             {item.answer ? (
               <View style={styles.answerBox}>
                 <View style={styles.answerHeader}>
-                  <Ionicons name="shield-checkmark" size={14} color={c.blue} />
+                  <Ionicons name="shield-checkmark" size={iconSize.footnote} color={c.blue} />
                   <Text style={styles.answerAuthor}>{item.answer.author}</Text>
                   <Text style={styles.qaDate}>{item.answer.createdAt}</Text>
                 </View>
@@ -162,6 +171,30 @@ export default function ClassScreen() {
             )}
 
             <View style={styles.qaActions}>
+              {item.isMine ? (
+                <>
+                  <Pressable
+                    onPress={() => navigation.navigate('QuestionForm', { questionId: item.id })}
+                    accessibilityRole="button"
+                    accessibilityLabel="내 질문 수정하기"
+                    hitSlop={touch.hitSlop}
+                    style={({ pressed }) => [styles.qaAction, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="create-outline" size={iconSize.footnote} color={c.blue} />
+                    <Text style={styles.editQaActionText}>수정</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => handleDeleteQuestion(item)}
+                    accessibilityRole="button"
+                    accessibilityLabel="내 질문 삭제하기"
+                    hitSlop={touch.hitSlop}
+                    style={({ pressed }) => [styles.qaAction, pressed && styles.pressed]}
+                  >
+                    <Ionicons name="trash-outline" size={iconSize.footnote} color={c.red} />
+                    <Text style={styles.deleteQaActionText}>삭제</Text>
+                  </Pressable>
+                </>
+              ) : null}
               <Pressable
                 onPress={() => handleReport(item)}
                 accessibilityRole="button"
@@ -169,7 +202,7 @@ export default function ClassScreen() {
                 hitSlop={touch.hitSlop}
                 style={({ pressed }) => [styles.qaAction, pressed && styles.pressed]}
               >
-                <Ionicons name="flag-outline" size={14} color={c.secondaryText} />
+                <Ionicons name="flag-outline" size={iconSize.footnote} color={c.secondaryText} />
                 <Text style={styles.qaActionText}>신고</Text>
               </Pressable>
               <Pressable
@@ -179,7 +212,7 @@ export default function ClassScreen() {
                 hitSlop={touch.hitSlop}
                 style={({ pressed }) => [styles.qaAction, pressed && styles.pressed]}
               >
-                <Ionicons name="ban-outline" size={14} color={c.secondaryText} />
+                <Ionicons name="ban-outline" size={iconSize.footnote} color={c.secondaryText} />
                 <Text style={styles.qaActionText}>차단</Text>
               </Pressable>
             </View>
@@ -193,7 +226,7 @@ export default function ClassScreen() {
 function createStyles(c: Palette) {
   return StyleSheet.create({
     assignmentList: {
-      gap: 10,
+      gap: spacing.s12,
     },
     assignmentHeader: {
       flexDirection: 'row',
@@ -204,12 +237,12 @@ function createStyles(c: Palette) {
     subjectRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
+      gap: spacing.xs,
     },
     subjectDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
+      width: spacing.sm,
+      height: spacing.sm,
+      borderRadius: spacing.xs,
       backgroundColor: c.blue,
     },
     subject: {
@@ -224,7 +257,7 @@ function createStyles(c: Palette) {
     assignmentDescription: {
       ...typography.footnote,
       color: c.secondaryText,
-      marginTop: 4,
+      marginTop: spacing.xs,
     },
     assignmentDue: {
       ...typography.footnote,
@@ -247,18 +280,18 @@ function createStyles(c: Palette) {
       textAlign: 'center',
     },
     qaCard: {
-      marginBottom: 10,
+      marginBottom: spacing.s12,
     },
     qaHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      marginBottom: 8,
+      gap: spacing.xs,
+      marginBottom: spacing.sm,
     },
     avatar: {
-      width: 24,
-      height: 24,
-      borderRadius: 12,
+      width: spacing.s24,
+      height: spacing.s24,
+      borderRadius: spacing.s12,
       backgroundColor: c.surface,
       alignItems: 'center',
       justifyContent: 'center',
@@ -286,8 +319,8 @@ function createStyles(c: Palette) {
     answerHeader: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
-      marginBottom: 4,
+      gap: spacing.xs,
+      marginBottom: spacing.xs,
     },
     answerAuthor: {
       ...typography.caption,
@@ -297,7 +330,6 @@ function createStyles(c: Palette) {
     answerText: {
       ...typography.footnote,
       color: c.text,
-      lineHeight: 20,
     },
     waitingPill: {
       marginTop: spacing.md,
@@ -312,7 +344,7 @@ function createStyles(c: Palette) {
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 3,
+      gap: spacing.xs,
       minHeight: touch.min,
       minWidth: touch.min,
       paddingHorizontal: spacing.sm,
@@ -321,6 +353,16 @@ function createStyles(c: Palette) {
       ...typography.caption,
       fontWeight: '600',
       color: c.secondaryText,
+    },
+    editQaActionText: {
+      ...typography.caption,
+      fontWeight: '600',
+      color: c.blue,
+    },
+    deleteQaActionText: {
+      ...typography.caption,
+      fontWeight: '600',
+      color: c.red,
     },
     pressed: {
       backgroundColor: c.cardPressed,

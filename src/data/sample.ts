@@ -41,7 +41,11 @@ export const schoolProfile: SchoolProfile = {
   todayLabel: '12월 7일 (월)',
 };
 
-export const principalMessage: PrincipalMessage = {
+/**
+ * 교장 선생님 말씀 — 등록된 말씀이 있을 때만 화면에 노출한다.
+ * 서버 연동 후에는 관리자가 등록하지 않았거나 이번 주 말씀이 없으면 `null`.
+ */
+export const principalMessage: PrincipalMessage | null = {
   date: '2026-12-01',
   author: '교장 선생님',
   title: '한 해를 정리하는 12월',
@@ -77,6 +81,12 @@ export const schoolNotices: SchoolNotice[] = [
     id: 'sn-1',
     title: '2026학년도 2학기 기말고사 시간표 안내',
     summary: '12월 15일(화)~17일(목) 3일간 실시, 교시별 시간표와 유의 사항을 확인하세요.',
+    content:
+      '2026학년도 2학기 기말고사를 아래와 같이 실시합니다. 학생들은 첨부된 교시별 시간표를 확인하고, 시험 당일 준비물을 미리 챙겨 주세요.\n\n시험 기간: 2026년 12월 15일(화)~12월 17일(목)\n대상: 전 학년\n\n시험 시작 10분 전까지 입실해 주세요. 휴대전화와 전자기기는 전원을 끄고 가방에 보관하며, 답안 작성 시 안내 방송과 감독 선생님의 안내를 따라 주세요.\n\n문의 사항은 담임 선생님께 알려 주세요.',
+    attachments: [
+      { id: 'att-sn-1-1', name: '2학기_기말고사_시간표.pdf', format: 'PDF', sizeLabel: '248 KB' },
+      { id: 'att-sn-1-2', name: '시험_유의사항.hwp', format: 'HWP', sizeLabel: '64 KB' },
+    ],
     category: '학사',
     date: '2026-12-04',
     isNew: true,
@@ -85,6 +95,11 @@ export const schoolNotices: SchoolNotice[] = [
     id: 'sn-2',
     title: '겨울방학 방과후학교 수강 신청',
     summary: '신청 기간 12월 8일~12일, 학교 홈페이지에서 신청합니다.',
+    content:
+      '겨울방학 방과후학교 수강 신청을 안내합니다. 신청 기간은 12월 8일부터 12월 12일까지이며, 강좌별 정원과 일정은 학교 홈페이지에서 확인해 주세요.\n\n신청 전 수업 요일과 준비물을 확인하고, 신청 내용을 변경해야 할 경우 기간 내에 담임 선생님께 알려 주세요.',
+    attachments: [
+      { id: 'att-sn-2-1', name: '방과후학교_신청안내.hwp', format: 'HWP', sizeLabel: '82 KB' },
+    ],
     category: '학사',
     date: '2026-12-03',
     isNew: true,
@@ -219,9 +234,10 @@ export const qaItems: QaItem[] = [
   },
   {
     id: 'qa-3',
-    authorLabel: '1반 학생',
+    authorLabel: '나',
     question: '12월 18일 과학 탐구 발표회는 몇 시에 끝나나요?',
     createdAt: '2026-12-06 09:15',
+    isMine: true,
   },
 ];
 

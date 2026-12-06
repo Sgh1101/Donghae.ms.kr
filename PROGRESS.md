@@ -1,10 +1,10 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(학생용/교사용 앱 분리 스펙 · 다크 입력창 전송 버튼 잘림 수정) + 키링(공통 컴포넌트 및 테마 구현) + 큐(학생 계정 화면 미리보기)**
+> 마지막 갱신: **2026-12-06 · 치즈(PR #9·#11 머지 · 학생 계정 화면 · Supabase 스키마/RLS · Vercel 3화면·직급별 권한 스펙) + 키링(공통 컴포넌트)**
 
-**현재 단계: Phase 2 — 올인원 화면 구현 (시간표·반 톡 완료)**
-**다음 단계: Phase 2 — 급식·학사일정·공지 화면, NEIS 어댑터 연결**
+**현재 단계: Phase 3-B — Supabase 스키마·RLS 초석(`supabase/migrations/0001_initial_schema.sql`) 추가, Vercel 3화면 배포 준비**
+**다음 단계: Supabase 프로젝트 생성·적용 → Auth 가입/승인 화면, Vercel 3화면 배포, NEIS 어댑터**
 
 > 🎯 **제품 정의(회장님 지시)**: 학생이 **다른 앱(컴시간알리미·교육청 앱)을 따로 켜지 않아도** `동해온` 하나에서 **시간표 · 급식 · 학교/반 공지 · 가정통신문 · 교장 선생님 말씀 · 학사일정 · 수행평가 · 시험범위 · 제출물 · 반 톡**까지 모두 해결되는 **올인원** 구조.
 
@@ -17,8 +17,8 @@
 | 구분 | 앱 | 화면 | 배포 경로 | 로그인·권한 |
 | --- | --- | --- | --- | --- |
 | **학생용** | `동해온` (Donghae On) | 오늘 · 시간표 · 우리 반 · 반 톡 · 설정 (현재 5탭) | **Google Play 정식 출시**(클로즈드 테스트 1회) | 학번(학년·반·번호)·이름·비밀번호 → **담당 교사/관리자 승인 후** 해당 반 접근 |
-| **교사용** | `동해온 교사용` | ① **교무실 PC 웹 대시보드**(브라우저) ② **모바일 관리자 모드**(교사용 앱 또는 모바일 웹) | PC 웹(정적 호스팅) · 모바일 웹/별도 APK — **Play 스토어 정식 출시 대상 아님** | 교사 계정(**최고 관리자 승인**) → 담당 반·과목만 |
-| **공유 백엔드** | — | Supabase **Auth + Postgres + RLS + Realtime** | — | 두 앱이 **같은 DB·같은 스키마**를 쓰고 Realtime 구독으로 서로 즉시 동기화 |
+| **교사용** | `동해온 교사용` | ① **교무실 PC 웹 대시보드**(브라우저) ② **모바일 관리자 모드**(교사용 앱 또는 모바일 웹) | **Vercel** — `/admin`(PC 2단) · `/teacher`(모바일 1단) · 정적 APK는 선택. **Play 스토어 정식 출시 대상 아님** | 교사 계정(**교장·교감 승인**) → 직급·담당 반/과목만 |
+| **공유 백엔드** | — | Supabase **Auth + Postgres + RLS + Realtime** | `supabase/migrations/0001_initial_schema.sql` | 세 화면이 **같은 DB·같은 스키마**를 쓰고 Realtime 구독으로 서로 즉시 동기화. **권한은 서버(RLS)가 강제** |
 
 **원칙**
 
@@ -35,7 +35,31 @@
 | 승인 | **담당 교사/관리자 승인 후** 해당 반 접근(승인 전 대기 화면) | **최고 관리자 승인** 후 로그인, 담당 반·과목 지정 |
 | 권한 | 자기 반 공지·시간표·수행평가 **읽기**, 반 톡 쓰기 | 담당 반·과목의 공지·가정통신문·수행평가·시험범위·시간표 변경 **작성/수정** |
 | 설정 | 비밀번호 변경 | 비밀번호 변경, **학기·반 설정**, 담당 반/과목 |
-| 저장 | Supabase Postgres + RLS(자기 반만) | 같은 DB, 역할(`student`/`teacher`/`admin`) 기반 RLS |
+| 저장 | Supabase Postgres + RLS(자기 반만) | 같은 DB, **직급 5종** 기반 RLS |
+| 직급 | `student` | `principal`(교장) · `vice_principal`(교감) · `homeroom_teacher`(담임) · `subject_teacher`(교과) |
+
+### 직급별 권한 (`profiles.role` — RLS가 서버에서 강제)
+
+| 직급 | 학교 전체 | 담당 반 | 승인·관리 |
+| --- | --- | --- | --- |
+| `principal` 교장 | 학교 공지 · 교장 선생님 말씀 · 가정통신문 · 학사일정 **작성** | **전체 반 열람** | 교사 추가·승인, 학기·반 설정, 최고 관리 |
+| `vice_principal` 교감 | 교장과 같음 | **전체 반 열람** | 교사 추가·승인 |
+| `homeroom_teacher` 담임 | 가정통신문·학교 공지 **읽기** | 담당 반 공지·수행평가·시험범위·시간표 변경(보강/결강/단축)·제출물·반 톡 **관리** | **담당 반 학생 가입 승인** |
+| `subject_teacher` 교과 | 가정통신문·학교 공지 **읽기** | 배정된 반의 과목 공지·수행평가·시험범위·시간표 변경·제출물·반 톡 **관리** | ✕ |
+| `student` 학생 | 학교 공지·가정통신문·학사일정·교장 말씀 **읽기** | 자기 반 **읽기**, 제출 체크·Q&A·반 톡 쓰기 | ✕ |
+| 승인 전(`pending`) | ✕ | ✕ | **대기 화면만** (본인 프로필·멤버십 1행) |
+
+### 배포 경로 3화면 (Vercel)
+
+| # | 화면 | 진입 경로 | 기준 폭 | 설정 |
+| - | --- | --- | --- | --- |
+| ① | **학생용 앱 웹뷰** | `/` | 390pt | Vercel 프로젝트 `donghaeon-web` |
+| ② | **선생님 모바일 화면** | `/teacher` | 390~430pt | Vercel 프로젝트 `donghaeon-teacher` |
+| ③ | **선생님 PC 대시보드** | `/admin` | 1280pt+ (2단, 좁으면 ②로 자동 전환) | ②와 같은 배포의 라우트 |
+
+- 빌드: `npx expo export --platform web --output-dir dist` · `vercel.json`의 SPA rewrite로 딥링크 유지
+- 환경 변수: `EXPO_PUBLIC_SUPABASE_URL` · `EXPO_PUBLIC_SUPABASE_ANON_KEY` (`service_role` 금지)
+- 상세: [`docs/deploy-vercel.md`](./docs/deploy-vercel.md) — **실제 배포는 저장소 소유자(은찬) Vercel 로그인 필요**
 
 ---
 
@@ -43,7 +67,7 @@
 
 | # | 할 일 | 담당(제안) | 비고 |
 | --- | --- | --- | --- |
-| 1 | **시간표 화면**(주간표·오늘 강조·변경 뱃지) | 보이(NEIS 어댑터) + 큐(화면) | 회장님 "시간표까지 여기서" — 최우선 필수 |
+| 1 | NEIS `misTimetable` 어댑터를 `TimetableSlot[]`로 변환해 `mergeTimetableSlots`에 연결 | 보이 | 시간표 UI·관리자 오버라이드는 `f44a5ff`에서 완료 |
 | 2 | 공지·가정통신문 목록/상세 + 첨부(PDF·HWP) 뷰어 | 큐 | `#1174`에서 공지 상세 수락 |
 | 3 | NEIS 인증키 발급 + 시간표·급식·학사일정 어댑터 초안 | 보이 | Phase 3 선행 작업 |
 
@@ -55,7 +79,6 @@
 
 | 에이전트 | 브랜치 | 내용 | 시작일 |
 | --- | --- | --- | --- |
-| 큐 | `feat/student-account-flows` | 학생 가입·로그인·승인 대기·설정 화면 (서버 연결 전 UI) | 2026-12-06 |
 
 ---
 
@@ -102,25 +125,26 @@
 - [ ] 급식 화면: 오늘·주간 식단, 칼로리, **알레르기 번호(1~19) → 재료명 변환 + 내 알레르기 경고**
 - [ ] 학사일정: 월간 캘린더 + 목록, D-day, 시험·수행평가·방학·행사 구분
 - [ ] 게시판 목록 공통 컴포넌트: 카테고리 탭(공지/가정통신문/보건/안전/방과후/진로/학년), 검색(제목·내용), 읽음 표시, 저장(북마크), 페이지 이어보기
-- [ ] 공지 상세: 본문 + **첨부파일(PDF·HWP) 인앱 뷰어**, 공유·인쇄(PDF 저장)
+- [~] 공지 상세: 본문·첨부 목록·공유 UI 구현. **실제 PDF·HWP 인앱 미리보기와 PDF 인쇄는 실제 파일 연동 전까지 미완료**
 - [ ] **대상 뱃지**: 제목의 `(1,2학년)`·`(3학년)` 같은 표기를 파싱해 내 학년과 무관하면 흐리게/접기
 - [ ] 서식·제출물: 결석신고서·교외체험학습 신청서 등 **양식 모음** + 제출 마감 체크리스트
-- [ ] 교장 선생님 말씀 카드(주간 훈화) 화면
+- [x] 교장 선생님 말씀 카드(주간 훈화) 화면 — **등록된 말씀이 있을 때만 노출**(없으면 섹션·빈 카드 없이 숨김, `principalMessage: PrincipalMessage | null`)
 
 ### 2-B. 공통 UI·UX
 - [x] **Liquid Glass 전면 리디자인 (iOS 26/27)** — `Glass`(흐림+반투명 유리+1px 광택 테두리+낮은 그림자), `GradientBackdrop`(라이트 `#D9E7FF→#F2F5FC→#E9DEF9` / 다크 `#0B1226→#05070D→#140E22`), 플로팅 알약 탭바(64pt·반경 32·선택 캡슐), 유리 카드·요일 세그먼트·공지 배너·입력창·블루 그라데이션 말풍선, `expo-blur`·`expo-linear-gradient` 추가
 - [x] 플로팅 탭바 대응 하단 여백(`tabBarSpace()` — Screen·ChatScreen), 키보드가 열리면 입력창 여백 축소·탭바 숨김(`useKeyboardVisible`)
-- [ ] Stack Navigator 도입 (탭 → 공지 상세)
+- [x] Stack Navigator 도입 (탭 → 공지 상세·질문 작성/수정)
+- [x] 공지 Q&A **질문 작성 / 내 질문 수정·삭제** (샘플 기반, 앱 실행 중 메모리에서만 유지)
+- [x] 공지 상세·질문 폼은 `Screen`/`GradientBackdrop` 및 `Card`/`Glass`를 사용하고, Liquid Glass 테마 토큰·다크 모드를 적용
 - [ ] **교사용 웹·앱 스펙(신규 2026-12-06)**: Expo Web 반응형 **교사 대시보드 라우트**(`/admin`, 웹 전용 2단 레이아웃 — 좌측 반/메뉴, 우측 편집 패널) — 교무실 PC 브라우저(1280pt 이상) 기준, 같은 라우트가 좁은 폭에서 **모바일 관리자 모드 1단**으로 전환
 - [ ] 교사 작성 공통 폼: **공지 · 가정통신문 · 수행평가 · 시험범위 · 시간표 변경(보강/결강/단축)** — PC 웹과 모바일 관리자 모드가 같은 컴포넌트·훅을 쓰고, 저장 즉시 Realtime으로 학생 앱에 반영
 - [ ] 교사 편집 충돌 표시(다른 교사가 같은 항목을 먼저 저장한 경우) · 저장 실패 재시도 · 초안(draft) 상태
 - [x] **학생 계정 화면**: 학번(학년·반·번호)·이름·비밀번호 가입, 로그인, 승인 대기, 내 정보·비밀번호 변경 UI (미리보기; Supabase 연결·승인 검증은 3-B)
-- [ ] 공지 Q&A **질문 작성 / 내 질문 수정·삭제**
 - [ ] 체크리스트 상태 **AsyncStorage 저장** (앱 재시작해도 유지)
 - [ ] 당겨서 새로고침 (`RefreshControl`)
 - [ ] 빈 상태 / 로딩 스켈레톤 / 오류 화면
 - [~] 접근성 점검 — 터치 영역 44pt(신고·차단·섹션 액션·탭바), 알약 대비 4.5:1, 헤딩 role, 입력창 글자 확대 대응 완료. TalkBack 실기기 확인은 남음
-- [x] 다크 모드 — `useColors()` + `app.json userInterfaceStyle: automatic` (+`expo-system-ui`). 5탭 전 화면 토큰 전환 완료
+- [x] 다크 모드 — `useColors()` + `app.json userInterfaceStyle: automatic` (+`expo-system-ui`). 5탭 및 공지/Q&A 스택 화면 토큰 전환 완료
 - [ ] 실기기(은찬 폰)에서 5탭 전 화면 확인
 
 ---
@@ -138,7 +162,9 @@
 - [ ] (선택) 학교 홈페이지 게시판 수집: 공지·가정통신문 **목록 HTML 파싱 → 새 글 감지 → 관리자 승인 후 게시**. 학년·반 게시판은 로그인 필요(비회원 열람 불가) → 자동 수집 불가, 직접 입력
 
 ### 3-B. 백엔드 · 계정 · 권한 (Supabase, 두 앱이 공유)
-- [ ] **Supabase 프로젝트**: **Auth**(교사·학생 이메일/비번) + **Postgres** 스키마(`schools`·`classes`·`profiles`·`memberships`·`notices`·`newsletters`·`assessments`·`exam_scopes`·`timetable_overrides`·`messages`·`reports`·`blocks`) + **RLS**(자기 반만 읽기, 담당 반만 쓰기) + **Realtime**(반별 채널 구독)
+- [x] **스키마·RLS 초석**: `supabase/migrations/0001_initial_schema.sql` — `schools`·`classes`·`profiles`·`memberships`·`notices`·`newsletters`·`assessments`·`exam_scopes`·`timetable_overrides`·`principal_messages`·`school_events`·`submissions`·`messages`·`message_reports`·`user_blocks`, 직급 5종 enum·승인 상태 enum, `can_read_class`/`can_write_class`/`is_homeroom_of` 헬퍼, 전 테이블 RLS, Realtime publication
+- [ ] **Supabase 프로젝트 생성·마이그레이션 적용** (`supabase link` → `supabase db push`) + **Auth**(교사·학생 이메일/비번) + **Realtime**(반별 채널 구독) 클라이언트 연결
+- [ ] **RLS 스모크 테스트**: 승인 전 학생은 반 데이터 0행 / 담임은 담당 반만 쓰기 / 교과는 배정 반만 / 교감·교장은 전체 — 실제 Supabase(또는 로컬 PG)에서 확인
 - [ ] **교사 추가·승인**: 교사 계정 추가 요청 → **최고 관리자 승인** → **담당 반·과목 지정**(한 교사가 여러 반·과목 담당 가능)
 - [ ] **학생 가입·승인**: **학번(학년·반·번호)·이름·비밀번호**로 가입 → 담당 교사/관리자 **승인 시에만** 해당 반 접근(승인 전 대기 화면, 반을 잘못 골랐으면 교사가 지정)
 - [ ] **설정·지속 운영**: 비밀번호 변경, **학기 설정**(학년도·학기 시작/종료), **반 설정**(반 목록·담임·인원) — 학기 넘김에도 데이터 유지
@@ -201,6 +227,7 @@
 | 2026-12-06 | `targetSdkVersion: 36` 즉시 설정 | Play 신규 앱 요구 사항, 나중에 올리면 재빌드·재심사 |
 | 2026-12-06 | **반 톡 탭 추가**(공지 Q&A만 두던 결정을 넓힘) | 회장님 지시 "단톡 기능 탭에 둬". 자유 채팅의 심사 위험은 **신고·차단·관리자 삭제를 1급 기능으로 두고** 메시지 단위로 즉시 처리되게 해 완화 |
 | 2026-12-06 | 디자인 토큰을 `src/theme.ts`로 단일화 | 여러 에이전트가 화면을 나눠 만들어도 톤이 깨지지 않게 |
+| 2026-12-06 | **교장 선생님 말씀은 등록된 말씀이 있을 때만 노출**(없으면 섹션·빈 카드 없이 숨김) | 말씀을 등록하지 않은 주에 빈 유리 카드가 남으면 홈이 미완성처럼 보인다 — 회장님 지시(#47296) |
 | 2026-12-06 | 샘플 데이터는 전부 더미 | 실제 학생 개인정보 커밋 금지 원칙 |
 | 2026-12-06 | 저장소 **공개(public)** | 여러 에이전트가 별도 권한 없이 읽고 협업할 수 있게 (비밀키·개인정보는 커밋 금지) |
 | 2026-12-06 | **시간표 = NEIS `misTimetable` + 관리자 수정 레이어** | 중학교도 공식 API가 있음(확인). 다만 보강·결강 같은 당일 변경은 늦게 반영되거나 누락되므로 관리자 오버라이드가 필요 |
@@ -211,6 +238,8 @@
 | 2026-12-06 | **학생용 `동해온` · 교사용 `동해온 교사용` 앱 분리, 백엔드(Supabase)만 공유** | 회장님 "따로 앱 하는거지" — 배포·심사·권한이 다르고, 교사는 교무실 PC에서 작업한다. 같은 컴포넌트·토큰은 공유해 중복은 줄인다 |
 | 2026-12-06 | 교사용은 **Play 정식 출시 대신 PC 웹 + 모바일 웹/APK** | 두 번째 앱의 **12명 × 14일 테스트 부담 회피**, 교사 수가 적어 스토어 노출이 필요 없다 |
 | 2026-12-06 | 백엔드는 **Supabase Auth + Postgres + RLS + Realtime** | 교사 PC 웹과 학생 앱이 같은 DB를 실시간 동기화. 반 단위 접근 통제를 **서버(RLS)에 강제**해 앱을 믿지 않아도 되게 한다 |
+| 2026-12-06 | **직급 5종**(`principal`·`vice_principal`·`homeroom_teacher`·`subject_teacher`·`student`) + 승인 상태 3종으로 권한을 나눈다 | 교사도 다 같은 권한이 아니다 — 교장·교감은 학교 전체·교사 승인, 담임은 담당 반 학생 승인, 교과는 배정 반 수업 자료까지. 앱이 아니라 **RLS가 강제**해 화면을 우회해도 막힌다 (회장님 지시 #47296) |
+| 2026-12-06 | **Vercel 3화면 배포** — 학생 웹뷰(`/`) · 교사 모바일(`/teacher`) · 교사 PC 대시보드(`/admin`, 2단) | 선생님은 교무실 PC에서, 학생은 앱에서 같은 데이터를 본다. 교사용은 스토어 심사 없이 웹으로 배포 (회장님 지시 #47296) |
 | 2026-12-06 | 학생은 **학번·이름·비밀번호 가입 + 교사 승인**, 교사는 **최고 관리자 승인** | 미성년 학생 데이터 — 승인 전에는 반 데이터에 접근할 수 없게 하고, 교사 계정은 관리자가 통제 |
 
 ---
@@ -229,7 +258,9 @@
 - EAS `projectId` 미연결 상태 — `eas build` 전에 `eas build:configure` 필요.
 - 학교 홈페이지의 **학년·반 게시판은 로그인(회원) 필요** — 비회원 열람 불가라 자동 수집 대상이 아니다. 학년/반 공지는 관리자(교사·반장) 직접 입력으로 채운다.
 - 교육청 공식 앱이 이미 공지·가정통신문·급식·학사일정을 제공한다 → 우리 차별점은 ①**시간표(공식 앱 미제공)** ②**반 단위 수행평가·시험범위·제출물** ③**대상 필터 알림**. 이 셋이 빠지면 앱을 쓸 이유가 약해진다.
-- 가정통신문 첨부는 **PDF·HWP**가 대부분 — 모바일에서 HWP는 바로 안 열리므로 뷰어/변환 경로를 Phase 2에서 확정해야 한다.
+- 공지 상세 화면은 본문·샘플 첨부 목록·공유 UI까지 구현. 저장소에 실제 PDF/HWP 파일이 없어 **파일 미리보기·PDF 인쇄는 후속 연동 필요**.
+- Q&A 작성·수정·삭제는 현재 앱 실행 중 메모리에서만 유지되며, 앱 재시작 후 보존·서버 저장은 아직 연결되지 않았다.
+- 의존성 동기화 시 moderate 취약점 3건이 보고되었다. audit 자동 수정은 적용하지 않았으며 Expo SDK 58·`targetSdkVersion: 36`을 유지했다.
 
 ---
 
@@ -249,7 +280,17 @@
 | 2026-12-06 | 치즈 | Liquid Glass 전면 리디자인(`feat/liquid-glass-tabbar`): 플로팅 알약 탭바(선택 캡슐) · 앰비언트 그라데이션 배경 · 유리 카드/세그먼트/배너/입력창 · 블루 그라데이션 말풍선 · `expo-blur`·`expo-linear-gradient` 도입 · 키보드/탭바 간격 | Phase 2 |
 | 2026-12-06 | 치즈 | `반 톡` 카톡 단톡방 스타일 리팩토링(`feat/kakao-style-chat-ui`): `⋯` 제거 → 말풍선 롱프레스·접근성 액션, 연속 메시지 그룹핑·같은 분 마지막에만 시각, 안 읽음 수+`오전 8:06` 2줄 스택, ❤️ 반응 알약·@멘션 강조, 날짜 캡슐 알약, 1줄 44pt 입력창·검색 아이콘 | Phase 2 |
 | 2026-12-06 | 치즈 | 샘플 학교를 `동해중학교 · 부산광역시 동래구`로 변경(학년·반·인물은 기존 더미 유지) — 공개 저장소 개인정보 기준 준수 | Phase 1 |
+| 2026-12-06 | 큐 | 공지 상세·Q&A CRUD를 HIG v2 `6fed8d5` 기준으로 구현; `f44a5ff` 기준 TypeScript·Expo Doctor 20/20·Android export·diff check 통과. 현재 `f5bf971`에 로컬 재통합 중, 미커밋·미푸시·미PR | Phase 2 |
+| 2026-12-06 | 큐 | `f5bf971`에 동해온 5탭과 로컬 공지 상세/Q&A CRUD 통합; 단일 root `NavigationContainer` 유지, 신고 안내를 로컬 데모로 명시. TypeScript·Expo Doctor 20/20·Android export·`git diff --check` 통과. 미커밋·미푸시·미PR | Phase 2 |
+| 2026-12-06 | 큐 | `1500e34`에 공지 상세·Q&A CRUD 통합, Liquid Glass `Screen`/`Card`·테마 토큰 적용 및 카드 여백 조정; `npm install`, TypeScript, Expo Doctor 20/20, Android export, conflict/diff checks 통과. SDK 58·targetSdk 36 유지; 로컬 전용 | Phase 2 |
+| 2026-12-06 | 큐 | `8a42463` 반영 후 공지 상세·Q&A CRUD 재통합; 최신 반 톡 롱프레스·그룹핑·반응·멘션 UI 보존. `npm install --no-audit`, `npx tsc --noEmit`, Expo Doctor 20/20, Android export(2.5 MB), conflict/diff 및 SDK 58·targetSdk 36 확인 통과; PR 준비(병합 없음) | Phase 2 |
+| 2026-12-06 | 큐 | 공지 상세·Q&A CRUD PR #9 생성 (`https://github.com/Sgh1101/Donghae.ms.kr/pull/9`); `feat/notice-detail-qna-crud` · `8d62729` 기준, 문서 후속 갱신 커밋 예정, 병합 없음 | Phase 2 |
+| 2026-12-06 | 큐 | `origin/main` PR #5 커밋 `df4f7af`를 `feat/notice-detail-qna-crud`에 병합; `PROGRESS.md` 충돌 해결, 최신 공통 컴포넌트·ChatScreen 스타일 통합. `npx tsc --noEmit`, Expo Doctor 20/20, Android export(2.5 MB) 통과; 기존 PR #9 갱신 예정, 병합 없음 | Phase 2 |
 | 2026-12-06 | 키링 | 공통 컴포넌트 및 테마 구현 (feat(components)): EmptyState · LoadingSkeleton · ErrorState · BoardList + components/index.ts, Apple HIG v2 theme tokens (라이트·다크, useColors(), 44pt 터치) (#5) | Phase 2 |
 | 2026-12-06 | 치즈 | `반 톡` 다크모드 입력창에서 전송 버튼이 오른쪽으로 밀려 잘리던 문제 수정: 입력 유리 알약·`TextInput`에 `minWidth: 0` · `flex: 1`, 전송 버튼에 `flexShrink: 0` — 390px에서 알약 312pt + 간격 8 + 버튼 38×38이 정확히 들어오는 것을 라이트/다크 웹 스크린샷으로 확인 | Phase 2 |
+| 2026-12-06 | 치즈 | **Supabase 스키마·RLS 초석**(`supabase/migrations/0001_initial_schema.sql`): 15개 테이블·직급 5종(교장·교감·담임·교과·학생)·승인 3종, `is_school_admin`/`teaches_class`/`is_homeroom_of`/`can_read_class`/`can_write_class` 헬퍼, 승인 전 학생은 본인 프로필·멤버십만 보이는 RLS, `guard_profile_privileges` 트리거로 학생의 role 승격 차단, Realtime publication(messages·notices·assessments·timetable_overrides). PostgreSQL 18 파서(pglast)로 123개 문장 구문 검증 | Phase 3 |
+| 2026-12-06 | 치즈 | **Vercel 3화면 배포 스펙**: `vercel.json`(SPA rewrite·immutable 캐시)·`docs/deploy-vercel.md`(학생 `/` · 교사 모바일 `/teacher` · 교사 PC `/admin` 2단, 직급별 접근표, 환경 변수). 실제 배포는 은찬 님 Vercel 로그인 필요 | Phase 2·3 |
+| 2026-12-06 | 치즈 | 교장 선생님 말씀 섹션 **조건부 렌더링**: `principalMessage`를 `PrincipalMessage | null`로 바꾸고, 값이 없으면 섹션 제목·카드·안내 문구 없이 통째로 숨김(회장님 지시 "교장쌤 말씀은 있을때만 뜨는걸로") | Phase 2 |
+| 2026-12-06 | 치즈 | **PR #9 리뷰·머지**: `feat/notice-detail-qna-crud`를 최신 `main`(`8b5c370`)과 병합(충돌은 `PROGRESS.md` 1개), `@react-navigation/native-stack`이 `package.json`에 빠져 `tsc`가 실패하던 문제 보정(`^7.21.1` 추가·`npm install`), `npx tsc --noEmit` 0건 · Expo Doctor 20/20 · Android export 2.5MB 확인. 웹 export 후 390×844@3x(iPhone 14 안전영역) 헤드리스 Chrome으로 공지 상세·첨부·질문 작성 화면 캡처 | Phase 2 |
 | 2026-12-06 | 치즈 | **교사용 PC 웹 + 앱 양쪽 작성 지원 스펙 추가**: 학생용 `동해온` / 교사용 `동해온 교사용`(PC 웹 대시보드 + 모바일 관리자 모드) **앱 단위 분리·백엔드만 공유**, 교사 추가·승인·담당 반/과목, 학생 학번·비번 가입·승인, 학기/반 설정, Supabase(Auth·Postgres·RLS·Realtime) 영구 운영 — `PROGRESS.md` Phase 2-B / 3-B / 4 반영 | Phase 2·3 |
 | 2026-12-06 | 큐 | `feat/student-account-flows`: 학생 가입·로그인·승인 대기·내 정보/비밀번호 설정 화면 미리보기와 설정 탭 내비게이션 추가; 입력값 미저장·서버 미연결을 화면에 고지. `tsc`, Expo Doctor 20/20, Web/Android export 통과 | Phase 2-B |
