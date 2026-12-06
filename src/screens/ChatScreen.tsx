@@ -1246,7 +1246,8 @@ function createStyles(c: Palette) {
       backgroundColor: c.overlay,
     },
     sheet: {
-      backgroundColor: c.glassRaised,
+      /* 사연이 비치지 않게 불투명한 카드 면 — 카톡 하단 시트처럼 또렷하게 */
+      backgroundColor: c.card,
       borderTopWidth: 1,
       borderColor: c.glassBorder,
       borderTopLeftRadius: radius.xl,
