@@ -1,10 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
 import type { ComponentProps } from 'react';
 
 import Card from './Card';
 import Pill from './Pill';
+import {
+  attachmentExtension,
+  formatBytes,
+  MAX_ATTACHMENT_BYTES,
+  parsePickedAttachment,
+  serializePickedAttachment,
+} from '../data/attachments';
 import {
   CAPABILITY_ROWS,
   capabilitiesFor,
@@ -362,7 +370,7 @@ export function FormPreview({
   onClose,
   showHeader = true,
   onSubmit,
-  classChoices,
+  choiceSets,
 }: {
   def: TeacherFormDef;
   role: TeacherRole;
@@ -372,8 +380,11 @@ export function FormPreview({
   showHeader?: boolean;
   /** 실제 저장 — 없으면 미리보기. 성공하면 폼을 비운다. */
   onSubmit?: (values: Record<string, string>) => Promise<void>;
-  /** 로그인 교사의 실제 반 이름. 있으면 '…반' 샘플 선택지를 이 목록으로 바꾼다. */
-  classChoices?: string[];
+  /**
+   * 필드 key → 실제 선택지. 로그인한 서버 모드에서 반 이름('target'·'class')을
+   * 실제 `classes` 목록으로 바꿀 때 쓴다. 없는 key는 폼 정의의 샘플 선택지를 쓴다.
+   */
+  choiceSets?: Record<string, string[]>;
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
@@ -383,24 +394,14 @@ export function FormPreview({
   const caps = capabilitiesFor(role);
 
   /** '학교 전체'·'전체 학년'은 교장·교감만 고를 수 있다 (RLS와 같은 기준)
-   *  — 대상 학년 다중 선택('multi')의 '전체 학년'은 범위 제한이 아니라 "학년 제한 없음"이라 그대로 둔다.
-   *  — classChoices가 있으면 '…반' 샘플만 실제 반 이름으로 바꾼다. '학교 전체'와 교시 선택지는 남긴다. */
-  const choicesFor = (field: TeacherFormField): string[] => {
-    let choices = field.choices ?? [];
-    if (classChoices && field.kind !== 'multi') {
-      const hasClassChoice = choices.some((choice) => choice.endsWith('반') && choice !== '학교 전체');
-      if (hasClassChoice) {
-        const kept = choices.filter((choice) => !choice.endsWith('반') || choice === '학교 전체');
-        choices = [...kept, ...classChoices];
-      }
-    }
-    return choices.filter(
+   *  — 대상 학년 다중 선택('multi')의 '전체 학년'은 범위 제한이 아니라 "학년 제한 없음"이라 그대로 둔다. */
+  const choicesFor = (field: TeacherFormField): string[] =>
+    (choiceSets?.[field.key] ?? field.choices ?? []).filter(
       (choice) =>
         field.kind === 'multi' ||
         caps.schoolWideWrite ||
         (choice !== '학교 전체' && choice !== '전체 학년'),
     );
-  };
 
   const setField = (key: string, value: string) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -471,6 +472,11 @@ export function FormPreview({
           value={values[field.key] ?? ''}
           choices={choicesFor(field)}
           onChange={(value) => setField(field.key, value)}
+          emptyChoicesNote={
+            choiceSets?.[field.key] !== undefined
+              ? '담당 반이 아직 없어요. 승인 뒤 담당 반을 배정받으면 여기서 고를 수 있어요.'
+              : undefined
+          }
         />
       ))}
 
@@ -499,20 +505,94 @@ export function FormPreview({
   );
 }
 
+function FileField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+  const picked = parsePickedAttachment(value);
+
+  const pick = async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+      multiple: false,
+      type: ['application/pdf', 'application/x-hwp', 'application/vnd.hancom.hwp', 'application/vnd.hancom.hwpx', '*/*'],
+    });
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0];
+    const name = asset.name || 'file';
+    if (!attachmentExtension(name)) {
+      Alert.alert('파일을 올릴 수 없어요', 'PDF, HWP, HWPX 파일만 골라 주세요.');
+      return;
+    }
+    const size = typeof asset.size === 'number' ? asset.size : 0;
+    if (size > MAX_ATTACHMENT_BYTES) {
+      Alert.alert('파일을 올릴 수 없어요', '파일은 20MB 이하여야 해요.');
+      return;
+    }
+    onChange(serializePickedAttachment({
+      uri: asset.uri,
+      name,
+      size,
+      mime: asset.mimeType ?? '',
+    }));
+  };
+
+  return (
+    <View style={s.fileRow}>
+      <Pressable
+        onPress={() => void pick()}
+        accessibilityRole="button"
+        accessibilityLabel={`${label} 파일 고르기`}
+        style={({ pressed }) => [s.choiceChip, pressed && s.pressed]}
+      >
+        <Text style={s.choiceText}>{picked ? '다른 파일' : '파일 고르기'}</Text>
+      </Pressable>
+      {picked ? (
+        <>
+          <Text style={s.fileName} numberOfLines={1}>
+            {picked.name}{picked.size > 0 ? ` · ${formatBytes(picked.size)}` : ''}
+          </Text>
+          <Pressable
+            onPress={() => onChange('')}
+            accessibilityRole="button"
+            accessibilityLabel="첨부 지우기"
+            style={({ pressed }) => [s.choiceChip, pressed && s.pressed]}
+          >
+            <Text style={s.choiceText}>지우기</Text>
+          </Pressable>
+        </>
+      ) : (
+        <Text style={s.fieldNote}>아직 고른 파일이 없어요.</Text>
+      )}
+    </View>
+  );
+}
+
 function FieldPreview({
   field,
   value,
   choices,
   onChange,
+  emptyChoicesNote,
 }: {
   field: TeacherFormField;
   value: string;
   /** 직급 권한으로 걸러진 선택지 */
   choices: string[];
   onChange: (value: string) => void;
+  /** 서버 모드에서 실제 선택지가 비었을 때 보여 줄 안내 */
+  emptyChoicesNote?: string;
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
+
+  if ((field.kind === 'choice' || field.kind === 'multi') && choices.length === 0) {
+    return (
+      <View style={s.field}>
+        <Text style={s.fieldLabel}>{field.label}</Text>
+        <Text style={s.fieldNote}>{emptyChoicesNote ?? '고를 수 있는 값이 아직 없어요.'}</Text>
+      </View>
+    );
+  }
 
   return (
     <View style={s.field}>
@@ -551,6 +631,8 @@ function FieldPreview({
             );
           })}
         </View>
+      ) : field.kind === 'file' ? (
+        <FileField label={field.label} value={value} onChange={onChange} />
       ) : field.kind === 'choice' ? (
         <View style={s.choiceRow}>
           {choices.map((choice) => {
@@ -856,7 +938,10 @@ export function createStyles(c: Palette) {
       color: c.text,
     },
     inputMultiline: { minHeight: 96 },
+    fileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+    fileName: { ...typography.footnote, color: c.text, flexShrink: 1 },
     fieldHelper: { ...typography.caption, color: c.secondaryText, lineHeight: 16 },
+    fieldNote: { ...typography.footnote, color: c.secondaryText, lineHeight: 19, paddingVertical: 6 },
     formMessage: { ...typography.footnote, color: c.orangeOnSoft, lineHeight: 19 },
     primaryButton: {
       minHeight: touch.min,

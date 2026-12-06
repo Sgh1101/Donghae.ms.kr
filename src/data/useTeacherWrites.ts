@@ -5,9 +5,12 @@
  * 직급·담당 반 검사는 서버 RLS가 최종 판정하고, 여기서는 입력을 서버 컬럼으로 옮긴다.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { parsePickedAttachment, uploadSchoolFile } from './attachments';
 import {
+  appendNewsletterAttachment,
+  appendNoticeAttachment,
   classLabel as toClassLabel,
   createAssessment,
   createExamScope,
@@ -67,6 +70,27 @@ function formError(message: string): Error {
   return Object.assign(new Error(message), { formValidation: true });
 }
 
+async function attachUploadedFile(
+  kind: 'notices' | 'newsletters',
+  schoolId: string,
+  rowId: string | null,
+  raw: string | undefined,
+): Promise<void> {
+  const picked = parsePickedAttachment(raw);
+  if (!picked) return;
+  if (!rowId) {
+    throw new Error('글은 저장됐지만 이 서버에서는 글 번호를 받지 못해 파일을 붙이지 못했어요.');
+  }
+  try {
+    const file = await uploadSchoolFile({ schoolId, kind, rowId, file: picked });
+    if (kind === 'notices') await appendNoticeAttachment(rowId, file);
+    else await appendNewsletterAttachment(rowId, file);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : '파일을 올리지 못했어요.';
+    throw new Error(`글은 저장됐지만 파일을 붙이지 못했어요. ${detail}`);
+  }
+}
+
 function splitSubjectRoom(value: string): { subject: string; room: string | null } {
   const parts = value.split(/[·,]/).map((part) => part.trim()).filter(Boolean);
   return { subject: parts[0] ?? value.trim(), room: parts[1] ?? null };
@@ -74,21 +98,30 @@ function splitSubjectRoom(value: string): { subject: string; room: string | null
 
 export type TeacherFormSubmitter = (formId: TeacherFormId, values: Record<string, string>) => Promise<void>;
 
-/** 로그인 교사의 실제 반 이름. 미리보기에서는 비어 있고 화면이 샘플 이름을 쓴다. */
-export function useLiveClassLabels(): { labels: string[]; homeroomLabel: string | null } {
+/** 로그인 교사의 실제 반. 미리보기에서는 비어 있고 화면이 샘플 이름을 쓴다. */
+export function useLiveClassLabels(): {
+  labels: string[];
+  homeroomLabel: string | null;
+  /** 내가 등록할 수 있는 반 행 — 담임·교과는 승인 소속, 교장·교감은 학교 전체 */
+  rows: ClassRow[];
+  /** 반 id → '2학년 1반' */
+  labelById: Record<string, string>;
+} {
   const auth = useAuth();
   const [labels, setLabels] = useState<string[]>([]);
   const [homeroomLabel, setHomeroomLabel] = useState<string | null>(null);
+  const [rows, setRows] = useState<ClassRow[]>([]);
 
   useEffect(() => {
     if (!auth.serverMode) {
       setLabels([]);
       setHomeroomLabel(null);
+      setRows([]);
       return undefined;
     }
     let cancelled = false;
     void fetchVisibleClasses()
-      .then((rows) => {
+      .then((all) => {
         if (cancelled) return;
         const mine = new Set(
           auth.memberships
@@ -96,22 +129,49 @@ export function useLiveClassLabels(): { labels: string[]; homeroomLabel: string 
             .map((item) => item.class_id as string),
         );
         const viewAll = auth.role === 'principal' || auth.role === 'vice_principal';
-        const picked = viewAll ? rows : rows.filter((row) => mine.has(row.id));
+        const picked = viewAll ? all : all.filter((row) => mine.has(row.id));
         setLabels(picked.map((row) => toClassLabel(row)));
-        const home = rows.find((row) => row.homeroom_teacher_id != null && row.homeroom_teacher_id === auth.userId);
+        setRows(picked);
+        const home = all.find((row) => row.homeroom_teacher_id != null && row.homeroom_teacher_id === auth.userId);
         setHomeroomLabel(home ? toClassLabel(home) : null);
       })
       .catch(() => {
         if (cancelled) return;
         setLabels([]);
         setHomeroomLabel(null);
+        setRows([]);
       });
     return () => {
       cancelled = true;
     };
   }, [auth.serverMode, auth.role, auth.userId, auth.memberships]);
 
-  return { labels, homeroomLabel };
+  const labelById = useMemo(() => {
+    const map: Record<string, string> = {};
+    rows.forEach((row) => {
+      map[row.id] = toClassLabel(row);
+    });
+    return map;
+  }, [rows]);
+
+  return { labels, homeroomLabel, rows, labelById };
+}
+
+/**
+ * 교사 작성 폼의 반 선택지(`target`·`class`)를 실제 반 목록으로 바꾼다.
+ * 로그인 전(미리보기)에는 `undefined`라 폼 정의의 샘플 이름을 그대로 쓴다.
+ * 교장·교감이 아니면 '학교 전체'는 FormPreview가 직급 권한으로 걸러 낸다.
+ */
+export function useClassChoiceSets(): Record<string, string[]> | undefined {
+  const auth = useAuth();
+  const live = useLiveClassLabels();
+  return useMemo(
+    () =>
+      auth.serverMode
+        ? { target: ['학교 전체', ...live.labels], class: live.labels }
+        : undefined,
+    [auth.serverMode, live.labels],
+  );
 }
 
 export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boolean } {
@@ -129,17 +189,13 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
   const pickClass = useCallback(
     (classes: ClassRow[], label?: string): ClassRow | null => {
       if (label) {
-        return (
-          classes.find(
-            (row) =>
-              toClassLabel(row) === label ||
-              `${row.class_no}반` === label ||
-              `${row.grade}학년 ${row.class_no}반` === label,
-          ) ?? null
+        const matched = classes.find(
+          (row) => toClassLabel(row) === label || `${row.class_no}반` === label || `${row.grade}학년 ${row.class_no}반` === label,
         );
+        // 고른 이름과 맞는 반이 없으면 다른 반(first)으로 떨어뜨리지 않는다 —
+        // 샘플 이름('2학년 1반')이 실제로는 다른 학교 반으로 저장되던 구멍을 막는다.
+        return matched ?? null;
       }
-      // 반을 고르지 않았으면 보이는 반이 하나일 때만 그 반을 쓴다.
-      // 여러 반인데 첫 반으로 떨어지면 교장·교감 글이 다른 반에 저장된다.
       return classes.length === 1 ? classes[0] : null;
     },
     [],
@@ -165,14 +221,16 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               throw new Error('학교 전체 공지는 교장·교감만 등록할 수 있어요.');
             }
             const cls = isSchoolWide ? null : pickClass(classes, target);
-            if (!isSchoolWide && !cls) throw formError('반을 골라 주세요.');
+            if (!isSchoolWide && !cls) {
+              throw formError(target ? `'${target}' 반을 찾지 못했어요. 담당 반을 다시 골라 주세요.` : '담당 반을 찾지 못했어요.');
+            }
             const targetGrades = parseGrades(values.targetGrades);
             const applyDeadline = parseIsoDate(values.applyDeadline);
             const applyMethod = values.applyMethod?.trim() || null;
             if (applyMethod && applyMethod.length > 120) {
               throw formError('신청 방법은 120자 이내로 입력해 주세요.');
             }
-            await createNotice({
+            const noticeId = await createNotice({
               schoolId: profile.school_id,
               classId: cls?.id ?? null,
               title: values.title,
@@ -182,6 +240,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               applyDeadline,
               applyMethod,
             });
+            await attachUploadedFile('notices', profile.school_id, noticeId, values.attachment);
             return;
           }
           case 'newsletter': {
@@ -193,7 +252,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
             if (requiresResponse && !responseDeadline) {
               throw formError('동의·제출을 고른 경우 회신 마감일을 입력해 주세요.');
             }
-            await createNewsletter({
+            const newsletterId = await createNewsletter({
               schoolId: profile.school_id,
               targetGrade,
               title: values.title,
@@ -205,12 +264,13 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               responseKind: requiresResponse ? (responseChoice as '동의' | '제출') : null,
               responseDeadline,
             });
+            await attachUploadedFile('newsletters', profile.school_id, newsletterId, values.attachment);
             return;
           }
           case 'assessment': {
             const classes = await loadClasses();
             const cls = pickClass(classes, values.class);
-            if (!cls) throw formError('반을 골라 주세요.');
+            if (!cls) throw formError(values.class ? `'${values.class}' 반을 찾지 못했어요.` : '담당 반을 찾지 못했어요.');
             const dueDate = parseDateInput(values.due);
             if (!dueDate) throw formError('마감일은 2026-12-15 또는 12월 15일 형식으로 입력해 주세요.');
             await createAssessment({
@@ -226,7 +286,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
           case 'exam': {
             const classes = await loadClasses();
             const cls = pickClass(classes, values.class);
-            if (!cls) throw formError('반을 골라 주세요.');
+            if (!cls) throw formError(values.class ? `'${values.class}' 반을 찾지 못했어요.` : '담당 반을 찾지 못했어요.');
             const scope = values.note ? `${values.range} (${values.note})` : values.range;
             await createExamScope({
               classId: cls.id,
@@ -240,7 +300,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
           case 'timetable': {
             const classes = await loadClasses();
             const cls = pickClass(classes, values.class);
-            if (!cls) throw formError('반을 골라 주세요.');
+            if (!cls) throw formError(values.class ? `'${values.class}' 반을 찾지 못했어요.` : '담당 반을 찾지 못했어요.');
             const date = parseDateInput(values.date);
             if (!date) throw formError('날짜는 2026-12-08 형식으로 입력해 주세요.');
             const period = parsePeriod(values.period);

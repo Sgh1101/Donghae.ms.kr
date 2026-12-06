@@ -8,12 +8,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
+  decideParentLink,
   decideStudentMembership,
   decideTeacherProfile,
+  fetchApprovedClassStudents,
+  fetchOpenMessageReports,
+  fetchPendingParents,
   fetchPendingStudents,
   fetchPendingTeachers,
   fetchTeacherMembers,
+  resolveMessageReport,
   setTimetableManager,
+  type ClassStudentOption,
+  type OpenMessageReport,
+  type PendingParentItem,
   type PendingStudentItem,
 } from './supabaseRepo';
 import { describeSupabaseError } from '../lib/supabase';
@@ -33,8 +41,11 @@ export interface ApprovalsValue {
   error: string | null;
   students: PendingStudentItem[];
   teachers: PendingTeacherItem[];
+  parents: PendingParentItem[];
+  classStudents: ClassStudentOption[];
   decideStudent: (membershipId: string, approve: boolean) => Promise<void>;
   decideTeacher: (profileId: string, approve: boolean) => Promise<void>;
+  decideParent: (parentId: string, studentId: string | null, approve: boolean) => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -48,6 +59,8 @@ export function useApprovals(role: string | null): ApprovalsValue {
   const [error, setError] = useState<string | null>(null);
   const [students, setStudents] = useState<PendingStudentItem[]>([]);
   const [teachers, setTeachers] = useState<PendingTeacherItem[]>([]);
+  const [parents, setParents] = useState<PendingParentItem[]>([]);
+  const [classStudents, setClassStudents] = useState<ClassStudentOption[]>([]);
   const requestId = useRef(0);
 
   const refresh = useCallback(async () => {
@@ -59,10 +72,25 @@ export function useApprovals(role: string | null): ApprovalsValue {
         canApproveStudents ? fetchPendingStudents() : Promise.resolve([]),
         canApproveTeachers ? fetchPendingTeachers() : Promise.resolve([]),
       ]);
+      let nextParents: PendingParentItem[] = [];
+      let nextClassStudents: ClassStudentOption[] = [];
+      let parentError: string | null = null;
+      if (canApproveStudents) {
+        try {
+          [nextParents, nextClassStudents] = await Promise.all([
+            fetchPendingParents(),
+            fetchApprovedClassStudents(),
+          ]);
+        } catch (loadParents) {
+          parentError = describeSupabaseError(loadParents);
+        }
+      }
       if (current !== requestId.current) return;
       setStudents(nextStudents);
       setTeachers(nextTeachers);
-      setError(null);
+      setParents(nextParents);
+      setClassStudents(nextClassStudents);
+      setError(parentError);
     } catch (loadError) {
       if (current !== requestId.current) return;
       setError(describeSupabaseError(loadError));
@@ -104,7 +132,94 @@ export function useApprovals(role: string | null): ApprovalsValue {
     [auth.userId],
   );
 
-  return { enabled, loading, error, students, teachers, decideStudent, decideTeacher, refresh };
+  const decideParent = useCallback(
+    async (parentId: string, studentId: string | null, approve: boolean) => {
+      try {
+        await decideParentLink({ parentId, studentId, approve });
+        setParents((previous) => previous.filter((item) => item.profileId !== parentId));
+        setError(null);
+      } catch (decideError) {
+        const own = decideError instanceof Error ? decideError.message : '';
+        const message = own.includes('0015') ? own : describeSupabaseError(decideError);
+        setError(message);
+        throw new Error(message);
+      }
+    },
+    [],
+  );
+
+  return {
+    enabled,
+    loading,
+    error,
+    students,
+    teachers,
+    parents,
+    classStudents,
+    decideStudent,
+    decideTeacher,
+    decideParent,
+    refresh,
+  };
+}
+
+export interface MessageReportsValue {
+  enabled: boolean;
+  loading: boolean;
+  error: string | null;
+  reports: OpenMessageReport[];
+  resolve: (report: OpenMessageReport, hide: boolean) => Promise<void>;
+}
+
+export function useMessageReports(role: string | null): MessageReportsValue {
+  const auth = useAuth();
+  const enabled = auth.serverMode && auth.status === 'approved' && Boolean(role) && role !== 'student' && role !== 'parent';
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [reports, setReports] = useState<OpenMessageReport[]>([]);
+
+  const refresh = useCallback(async () => {
+    if (!enabled) return;
+    setLoading(true);
+    try {
+      setReports(await fetchOpenMessageReports());
+      setError(null);
+    } catch (loadError) {
+      setError(describeSupabaseError(loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh, auth.userId]);
+
+  const resolve = useCallback(
+    async (report: OpenMessageReport, hide: boolean) => {
+      if (!auth.userId) throw new Error('로그인 정보가 없어요.');
+      try {
+        await resolveMessageReport({
+          reportId: report.id,
+          messageId: report.messageId,
+          reviewerId: auth.userId,
+          hide,
+        });
+        setReports((previous) => previous.filter((item) => item.id !== report.id));
+        setError(null);
+      } catch (resolveError) {
+        const text = describeSupabaseError(resolveError);
+        const message = hide && report.roomId && text.includes('권한')
+          ? '이 방 글은 0014를 적용한 뒤에 숨길 수 있어요. 반려는 지금 할 수 있어요.'
+          : text;
+        setError(message);
+        throw new Error(message);
+      }
+    },
+    [auth.userId],
+  );
+
+  return { enabled, loading, error, reports, resolve };
 }
 
 export interface TimetableManagersValue {

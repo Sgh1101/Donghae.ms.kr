@@ -40,7 +40,9 @@ import {
 import type { RootStackParamList } from '../navigation/types';
 import { useAuth } from '../state/AuthProvider';
 import { useApprovals } from '../data/useApprovals';
-import { useLiveClassLabels, useTeacherWrites } from '../data/useTeacherWrites';
+import { useClassChoiceSets, useLiveClassLabels, useTeacherWrites } from '../data/useTeacherWrites';
+import { useTeacherQa } from '../data/useTeacherQa';
+import TeacherQaPanel from '../components/TeacherQaPanel';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -48,7 +50,7 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 /** PC 2단 레이아웃 기준 폭 (docs/deploy-vercel.md) */
 export const ADMIN_WIDE_BREAKPOINT = 1280;
 
-type MenuKey = 'home' | TeacherFormId | 'approvals' | 'assignments';
+type MenuKey = 'home' | TeacherFormId | 'approvals' | 'assignments' | 'qa';
 
 interface MenuEntry {
   key: MenuKey;
@@ -66,6 +68,7 @@ const MENU: MenuEntry[] = [
     caption: form.audience,
   })),
   { key: 'approvals', label: '승인 관리', icon: 'person-add-outline', caption: '학생·교사 승인 대기' },
+  { key: 'qa', label: '질문 답변', icon: 'chatbubbles-outline', caption: '우리 반 공지 Q&A 답변' },
   { key: 'assignments', label: '담당 반 배정', icon: 'people-outline', caption: '교사 학년·반·담임/교과 지정' },
 ];
 
@@ -108,6 +111,8 @@ function AdminDashboardContent() {
   const meta = TEACHER_ROLE_META[role];
   const approvals = useApprovals(role);
   const liveClasses = useLiveClassLabels();
+  const choiceSets = useClassChoiceSets();
+  const qa = useTeacherQa();
   const baseSummary = teacherTaskSummary(caps);
   const summary = auth.serverMode
     ? {
@@ -115,7 +120,7 @@ function AdminDashboardContent() {
         pendingStudents: approvals.students.length,
         pendingTeachers: approvals.teachers.length,
         weekChanges: 0,
-        openQuestions: 0,
+        openQuestions: qa.pendingCount,
       }
     : baseSummary;
   const sampleClasses = caps.viewAllClasses ? teacherProfile.allClasses : teacherProfile.classes;
@@ -216,7 +221,7 @@ function AdminDashboardContent() {
                     role={role}
                     scopeLabel={scopeLabel}
                     showHeader={false}
-                    classChoices={auth.serverMode ? liveClasses.labels : undefined}
+                    choiceSets={choiceSets}
                     onSubmit={
                       writes.enabled
                         ? (values) => writes.submit(selectedForm.id, values)
@@ -229,6 +234,8 @@ function AdminDashboardContent() {
               ) : null}
 
               {menu === 'approvals' ? <LiveApprovalPanels caps={caps} role={role} wide={isWide} /> : null}
+
+              {menu === 'qa' ? <TeacherQaPanel qa={qa} wide={isWide} /> : null}
 
               {menu === 'assignments' ? <TeacherAssignmentPanel role={role} wide={isWide} /> : null}
             </Card>

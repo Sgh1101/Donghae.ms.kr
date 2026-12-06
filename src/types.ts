@@ -15,6 +15,8 @@ export interface NoticeAttachment {
   name: string;
   format: NoticeAttachmentFormat;
   sizeLabel: string;
+  /** 저장소 경로. 없으면 샘플 안내만 보여 준다. */
+  path?: string;
 }
 
 export interface SchoolNotice {
@@ -158,6 +160,11 @@ export interface QaItem {
   question: string;
   createdAt: string;
   answer?: QaAnswer;
+  /** 서버 질문의 작성자. 샘플 질문에는 없다. 차단은 이 값으로 user_blocks에 넣는다. */
+  authorId?: string;
+  /** 서버 질문의 반. 교사용 답변 목록에서 어느 반 질문인지 표시한다. */
+  classId?: string;
+  classLabel?: string;
   /** 내가 쓴 질문이면 true — 수정·삭제 버튼을 노출 */
   isMine?: boolean;
 }

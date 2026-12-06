@@ -190,7 +190,7 @@ export type TeacherFormId =
   | 'timetable'
   | 'principalMessage';
 
-export type TeacherFormFieldKind = 'text' | 'multiline' | 'choice' | 'multi';
+export type TeacherFormFieldKind = 'text' | 'multiline' | 'choice' | 'multi' | 'file';
 
 export interface TeacherFormField {
   key: string;
@@ -281,11 +281,11 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
       },
       {
         key: 'attachment',
-        label: '첨부',
-        placeholder: 'PDF · HWP 파일 (연결 후 사용)',
-        kind: 'text',
+        label: '첨부 (선택)',
+        placeholder: 'PDF · HWP · HWPX',
+        kind: 'file',
         optional: true,
-        helper: '첨부 파일은 Supabase Storage 연결 후 올릴 수 있어요.',
+        helper: 'PDF·HWP·HWPX, 20MB 이하. 한글 파일은 기기 앱에서 열려요. 저장소(0016)가 없으면 글만 저장되고 파일은 안내로 끝나요.',
       },
     ],
   },
@@ -341,6 +341,14 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         helper:
           '학교 홈페이지 가정통신문 글 주소를 넣으면 학생·학부모 화면에 🖨️ 인쇄하기 / 공식 원문 다운로드 버튼이 생겨요. http:// 또는 https:// 주소만 됩니다.',
       },
+      {
+        key: 'attachment',
+        label: '첨부 (선택)',
+        placeholder: 'PDF · HWP · HWPX',
+        kind: 'file',
+        optional: true,
+        helper: 'PDF·HWP·HWPX, 20MB 이하. 가정통신문 쓰기는 교장·교감 정책입니다. 한글 파일은 기기 앱에서 열려요.',
+      },
     ],
   },
   {
@@ -357,6 +365,7 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         placeholder: '반을 골라 주세요',
         kind: 'choice',
         choices: ['2학년 1반', '2학년 3반'],
+        helper: '로그인하면 담당 반 중에서 고를 수 있어요.',
       },
       { key: 'subject', label: '과목', placeholder: '예: 수학', kind: 'text' },
       { key: 'title', label: '평가명', placeholder: '예: 2학기 단원 평가', kind: 'text' },
@@ -378,7 +387,7 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         placeholder: '반을 골라 주세요',
         kind: 'choice',
         choices: ['2학년 1반', '2학년 3반'],
-        helper: '로그인하면 담당 반 목록으로 바뀌어요. 미리보기에서는 샘플 반이에요.',
+        helper: '로그인하면 담당 반 중에서 고를 수 있어요.',
       },
       { key: 'exam', label: '시험', placeholder: '예: 2학기 기말고사', kind: 'text' },
       { key: 'subject', label: '과목', placeholder: '예: 수학', kind: 'text' },
@@ -400,7 +409,7 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         placeholder: '반을 골라 주세요',
         kind: 'choice',
         choices: ['2학년 1반', '2학년 3반'],
-        helper: '로그인하면 담당 반 목록으로 바뀌어요. 미리보기에서는 샘플 반이에요.',
+        helper: '로그인하면 담당 반 중에서 고를 수 있어요.',
       },
       { key: 'date', label: '날짜', placeholder: '예: 2026-12-08', kind: 'text' },
       {
