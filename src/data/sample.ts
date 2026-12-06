@@ -10,12 +10,17 @@ import type {
   AcademicEvent,
   Assignment,
   ChecklistItem,
+  ClassTimetable,
   ExamScope,
   Meal,
   PrincipalMessage,
   QaItem,
   SchoolNotice,
+  TimetableOverride,
+  TimetableSlot,
+  Weekday,
 } from '../types';
+import { addDays, schoolWeekStart, toISODate, WEEKDAYS } from '../utils/timetable';
 
 export interface SchoolProfile {
   name: string;
@@ -215,5 +220,156 @@ export const qaItems: QaItem[] = [
     authorLabel: '1반 학생',
     question: '12월 18일 과학 탐구 발표회는 몇 시에 끝나나요?',
     createdAt: '2026-12-06 09:15',
+  },
+];
+
+/* ------------------------------------------------------------------ *
+ * 시간표 — 한빛중학교 2학년 1반 (2학기)
+ *
+ * ⚠️ 과목·선생님·교실은 전부 가상입니다.
+ *    Phase 3에서 NEIS `misTimetable` 어댑터가 `sampleTimetable.slots`와 같은 모양으로
+ *    실제 시간표를 채우고, 관리자 변경은 `sampleTimetableOverrides` 자리를 대신한다.
+ *
+ * 임시시간표 샘플 날짜는 "이번 주"로 계산합니다.
+ * 앱을 언제 열어도 오늘·주간 화면에 변경 배지가 보이도록 하기 위해서입니다.
+ * ------------------------------------------------------------------ */
+
+const PERIOD_TIMES: ClassTimetable['periods'] = [
+  { period: 1, start: '09:00', end: '09:45' },
+  { period: 2, start: '09:55', end: '10:40' },
+  { period: 3, start: '10:50', end: '11:35' },
+  { period: 4, start: '11:45', end: '12:30' },
+  { period: 5, start: '13:30', end: '14:15' },
+  { period: 6, start: '14:25', end: '15:10' },
+  { period: 7, start: '15:20', end: '16:05' },
+];
+
+const SUBJECT_TEACHER: Record<string, string> = {
+  국어: '김하늘',
+  수학: '이준호',
+  영어: '박서연',
+  과학: '정민수',
+  사회: '최유진',
+  역사: '한지우',
+  도덕: '서예린',
+  '기술·가정': '오세훈',
+  체육: '강태호',
+  음악: '윤지아',
+  미술: '임채원',
+  정보: '문도현',
+  자율: '담임 선생님',
+  동아리: '담임 선생님',
+};
+
+const SUBJECT_ROOM: Record<string, string> = {
+  과학: '과학실 1',
+  정보: '컴퓨터실',
+  체육: '체육관',
+  음악: '음악실',
+  미술: '미술실',
+  '기술·가정': '기술실',
+};
+
+/** 월~금 1~7교시 (요일별) */
+const WEEK_PLAN: Record<Weekday, string[]> = {
+  mon: ['국어', '수학', '영어', '과학', '사회', '체육', '음악'],
+  tue: ['수학', '과학', '국어', '기술·가정', '영어', '역사', '자율'],
+  wed: ['영어', '사회', '수학', '과학', '국어', '자율', '정보'],
+  thu: ['과학', '국어', '역사', '수학', '영어', '음악', '기술·가정'],
+  fri: ['수학', '영어', '사회', '과학', '국어', '미술', '동아리'],
+};
+
+function buildWeeklySlots(): TimetableSlot[] {
+  return WEEKDAYS.flatMap((day) =>
+    WEEK_PLAN[day].map((subject, index) => {
+      const period = index + 1;
+      return {
+        id: `tt-${day}-${period}`,
+        day,
+        period,
+        subject,
+        teacher: SUBJECT_TEACHER[subject],
+        room: SUBJECT_ROOM[subject] ?? '2-1 교실',
+        source: 'neis' as const,
+      };
+    }),
+  );
+}
+
+export const sampleTimetable: ClassTimetable = {
+  schoolName: schoolProfile.name,
+  classLabel: schoolProfile.classLabel,
+  semesterLabel: '2026학년도 2학기',
+  periods: PERIOD_TIMES,
+  slots: buildWeeklySlots(),
+};
+
+/** 화면에 보이는 주(주말에는 다음 주)의 월요일 기준 n번째 날짜 (월=0) */
+function thisWeekDate(dayIndex: number): string {
+  return toISODate(addDays(schoolWeekStart(new Date()), dayIndex));
+}
+
+/**
+ * 이번 주 임시시간표 샘플 (관리자 등록 예시)
+ *  - 화 2교시 과학 결강   : 선생님 출장
+ *  - 수 6교시 자율 → 수학 보강
+ *  - 목 5교시 영어 특별실 : 원어민 수업, 영어실 2
+ *  - 금 7교시 동아리 단축 : 학급 행사 준비로 30분 수업
+ */
+export const sampleTimetableOverrides: TimetableOverride[] = [
+  {
+    id: 'ov-sample-1',
+    date: thisWeekDate(1),
+    day: 'tue',
+    period: 2,
+    kind: '결강',
+    originalSubject: '과학',
+    reason: '담당 선생님 출장',
+    source: 'admin',
+    createdAt: '2026-12-06T08:10:00+09:00',
+  },
+  {
+    id: 'ov-sample-2',
+    date: thisWeekDate(2),
+    day: 'wed',
+    period: 6,
+    kind: '보강',
+    originalSubject: '자율',
+    subject: '수학',
+    teacher: '이준호',
+    room: '2-1 교실',
+    reason: '기말고사 대비 보강',
+    source: 'admin',
+    createdAt: '2026-12-06T08:20:00+09:00',
+  },
+  {
+    id: 'ov-sample-3',
+    date: thisWeekDate(3),
+    day: 'thu',
+    period: 5,
+    kind: '특별실',
+    originalSubject: '영어',
+    subject: '영어',
+    teacher: '박서연',
+    room: '영어실 2',
+    reason: '원어민 회화 수업',
+    source: 'admin',
+    createdAt: '2026-12-06T08:30:00+09:00',
+  },
+  {
+    id: 'ov-sample-4',
+    date: thisWeekDate(4),
+    day: 'fri',
+    period: 7,
+    kind: '단축',
+    originalSubject: '동아리',
+    subject: '동아리',
+    teacher: '담임 선생님',
+    room: '2-1 교실',
+    start: '15:20',
+    end: '15:50',
+    reason: '학급 행사 준비로 30분 수업',
+    source: 'admin',
+    createdAt: '2026-12-06T08:40:00+09:00',
   },
 ];

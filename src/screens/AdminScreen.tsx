@@ -17,9 +17,30 @@ import ProgressBar from '../components/ProgressBar';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { schoolProfile } from '../data/sample';
+import { useTimetable } from '../state/TimetableProvider';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import type {
+  TimetableChangeKind,
+  TimetableOverride,
+  Weekday,
+} from '../types';
+import {
+  CHANGE_TONE,
+  WEEKDAY_LABEL,
+  parseTime,
+  weekDates,
+} from '../utils/timetable';
 
 type NotifyKey = 'meal' | 'assignment' | 'academic' | 'qa';
+
+const CHANGE_KINDS: TimetableChangeKind[] = ['보강', '결강', '단축', '특별실'];
+const PERIOD_CHOICES = [1, 2, 3, 4, 5, 6, 7];
+const WEEKDAY_CHOICES: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
+
+function currentWeekday(): Weekday {
+  const day = new Date().getDay();
+  return day >= 1 && day <= 5 ? WEEKDAY_CHOICES[day - 1] : 'mon';
+}
 
 const NOTIFY_ROWS: { key: NotifyKey; title: string; subtitle: string }[] = [
   { key: 'meal', title: '급식 알림', subtitle: '매일 오전 7시 30분, 오늘의 급식' },
@@ -38,6 +59,84 @@ export default function AdminScreen() {
     academic: true,
     qa: false,
   });
+
+  // ── 시간표 변경(임시시간표) 폼 ──
+  const { timetable, overrides, addOverride, removeOverride } = useTimetable();
+  const week = weekDates(new Date());
+  const [changeDay, setChangeDay] = useState<Weekday>(currentWeekday);
+  const [changePeriod, setChangePeriod] = useState(1);
+  const [changeKind, setChangeKind] = useState<TimetableChangeKind>('보강');
+  const [changeSubject, setChangeSubject] = useState('');
+  const [changeRoom, setChangeRoom] = useState('');
+  const [changeReason, setChangeReason] = useState('');
+  const [changeEnd, setChangeEnd] = useState('');
+  const [changeError, setChangeError] = useState<string | null>(null);
+  const [changeNotice, setChangeNotice] = useState<string | null>(null);
+
+  const baseSlot = timetable.slots.find(
+    (slot) => slot.day === changeDay && slot.period === changePeriod,
+  );
+  const basePeriod = timetable.periods.find((period) => period.period === changePeriod);
+
+  const handleRegisterChange = () => {
+    setChangeError(null);
+    setChangeNotice(null);
+
+    if (!basePeriod) {
+      setChangeError('교시를 선택해 주세요.');
+      return;
+    }
+
+    const subject = changeSubject.trim();
+    if (changeKind === '보강' && !subject) {
+      setChangeError('보강은 변경 후 과목을 입력해야 해요.');
+      return;
+    }
+
+    let end: string | undefined;
+    if (changeKind === '단축') {
+      const input = changeEnd.trim() || basePeriod.end;
+      const endMinutes = parseTime(input);
+      const startMinutes = parseTime(basePeriod.start);
+      if (endMinutes === null || startMinutes === null || endMinutes <= startMinutes) {
+        setChangeError('종료 시각을 HH:MM 형식으로, 시작 시각보다 늦게 입력해 주세요.');
+        return;
+      }
+      end = input;
+    }
+
+    const selectedDate = (week.find((day) => day.weekday === changeDay) ?? week[0]).date;
+    addOverride({
+      date: selectedDate,
+      day: changeDay,
+      period: changePeriod,
+      kind: changeKind,
+      subject: changeKind === '결강' ? undefined : subject || baseSlot?.subject,
+      room: changeKind === '결강' ? undefined : changeRoom.trim() || undefined,
+      reason: changeReason.trim() || undefined,
+      start: changeKind === '단축' ? basePeriod.start : undefined,
+      end,
+    });
+
+    setChangeNotice(
+      `${WEEKDAY_LABEL[changeDay]}요일 ${changePeriod}교시 ${changeKind}을 등록했어요. 시간표 탭에 바로 반영됩니다.`,
+    );
+    setChangeSubject('');
+    setChangeRoom('');
+    setChangeReason('');
+    setChangeEnd('');
+  };
+
+  const handleRemoveChange = (override: TimetableOverride) => {
+    Alert.alert(
+      '변경 삭제',
+      `${WEEKDAY_LABEL[override.day]}요일 ${override.period}교시 ${override.kind} 변경을 삭제할까요?`,
+      [
+        { text: '취소', style: 'cancel' },
+        { text: '삭제', style: 'destructive', onPress: () => removeOverride(override.id) },
+      ],
+    );
+  };
 
   const toggleNotify = (key: NotifyKey) => {
     setNotify((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -124,6 +223,151 @@ export default function AdminScreen() {
         />
       </Card>
 
+      {/* 시간표 변경 (임시시간표) */}
+      <SectionHeader
+        title="시간표 변경"
+        caption="보강·결강·단축·특별실 · 시간표 탭에 바로 반영"
+      />
+      <Card padded={false}>
+        {overrides.length === 0 ? (
+          <Text style={styles.emptyChange}>등록된 변경이 없어요.</Text>
+        ) : (
+          overrides.map((override, index) => (
+            <View
+              key={override.id}
+              style={[styles.changeRow, index < overrides.length - 1 && styles.rowDivider]}
+            >
+              <View style={styles.changeTextBlock}>
+                <View style={styles.changeTitleRow}>
+                  <Pill label={override.kind} tone={CHANGE_TONE[override.kind]} />
+                  <Text style={styles.changeTitle}>
+                    {WEEKDAY_LABEL[override.day]}요일 {override.period}교시
+                  </Text>
+                  <Text style={styles.changeDate}>{override.date.slice(5).replace('-', '/')}</Text>
+                </View>
+                <Text style={styles.changeSubtitle}>
+                  {override.originalSubject} → {override.subject ?? '수업 없음'}
+                  {override.reason ? ` · ${override.reason}` : ''}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => handleRemoveChange(override)}
+                accessibilityRole="button"
+                accessibilityLabel={`${WEEKDAY_LABEL[override.day]}요일 ${override.period}교시 ${override.kind} 변경 삭제`}
+                hitSlop={touch.hitSlop}
+                style={({ pressed }) => [styles.deleteButton, pressed && styles.pressed]}
+              >
+                <Ionicons name="trash-outline" size={18} color={c.red} />
+              </Pressable>
+            </View>
+          ))
+        )}
+      </Card>
+
+      <Card style={styles.formCard}>
+        <Text style={styles.fieldLabel}>요일</Text>
+        <View style={styles.chipRow}>
+          {WEEKDAY_CHOICES.map((day) => (
+            <ChoiceChip
+              key={day}
+              label={`${WEEKDAY_LABEL[day]}요일`}
+              selected={changeDay === day}
+              onPress={() => setChangeDay(day)}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.fieldLabel}>교시</Text>
+        <View style={styles.chipRow}>
+          {PERIOD_CHOICES.map((period) => (
+            <ChoiceChip
+              key={period}
+              label={`${period}교시`}
+              selected={changePeriod === period}
+              onPress={() => setChangePeriod(period)}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.fieldLabel}>변경 유형</Text>
+        <View style={styles.chipRow}>
+          {CHANGE_KINDS.map((kind) => (
+            <ChoiceChip
+              key={kind}
+              label={kind}
+              selected={changeKind === kind}
+              onPress={() => setChangeKind(kind)}
+            />
+          ))}
+        </View>
+
+        <Text style={styles.currentHint}>
+          현재 {WEEKDAY_LABEL[changeDay]}요일 {changePeriod}교시:{' '}
+          {baseSlot ? `${baseSlot.subject} · ${baseSlot.teacher ?? '-'}` : '수업 없음'} (
+          {basePeriod?.start} – {basePeriod?.end})
+        </Text>
+
+        {changeKind !== '결강' ? (
+          <>
+            <Text style={styles.fieldLabel}>변경 후 과목</Text>
+            <TextInput
+              value={changeSubject}
+              onChangeText={setChangeSubject}
+              placeholder={baseSlot?.subject ?? '예: 수학'}
+              placeholderTextColor={c.secondaryText}
+              style={styles.fieldInput}
+              accessibilityLabel="변경 후 과목"
+            />
+            <Text style={styles.fieldLabel}>교실 (선택)</Text>
+            <TextInput
+              value={changeRoom}
+              onChangeText={setChangeRoom}
+              placeholder={baseSlot?.room ?? '예: 2-1 교실'}
+              placeholderTextColor={c.secondaryText}
+              style={styles.fieldInput}
+              accessibilityLabel="변경 후 교실"
+            />
+          </>
+        ) : null}
+
+        {changeKind === '단축' ? (
+          <>
+            <Text style={styles.fieldLabel}>종료 시각</Text>
+            <TextInput
+              value={changeEnd}
+              onChangeText={setChangeEnd}
+              placeholder={basePeriod?.end ?? '15:50'}
+              placeholderTextColor={c.secondaryText}
+              autoCapitalize="none"
+              style={styles.fieldInput}
+              accessibilityLabel="단축 수업 종료 시각"
+            />
+          </>
+        ) : null}
+
+        <Text style={styles.fieldLabel}>사유 (선택)</Text>
+        <TextInput
+          value={changeReason}
+          onChangeText={setChangeReason}
+          placeholder="예: 담당 선생님 출장"
+          placeholderTextColor={c.secondaryText}
+          style={styles.fieldInput}
+          accessibilityLabel="변경 사유"
+        />
+
+        {changeError ? <Text style={styles.errorText}>{changeError}</Text> : null}
+        {changeNotice ? <Text style={styles.noticeText}>{changeNotice}</Text> : null}
+
+        <Pressable
+          onPress={handleRegisterChange}
+          accessibilityRole="button"
+          accessibilityLabel="시간표 변경 등록"
+          style={({ pressed }) => [styles.submitButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.submitText}>변경 등록</Text>
+        </Pressable>
+      </Card>
+
       {/* 알림 설정 */}
       <SectionHeader title="알림 설정" caption="기기 알림은 곧 켜질 예정이에요" />
       <Card>
@@ -208,6 +452,32 @@ export default function AdminScreen() {
         화면의 모든 데이터는 샘플입니다.
       </Text>
     </Screen>
+  );
+}
+
+/** 폼 선택 칩 — 44pt 터치, 선택 상태를 배경+테두리+굵기로 함께 보여 준다 */
+function ChoiceChip({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const c = useColors();
+  const styles = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}
+    >
+      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -339,6 +609,136 @@ function createStyles(c: Palette) {
       textAlign: 'center',
       marginTop: spacing.xl,
       lineHeight: 18,
+    },
+
+    /* 시간표 변경 */
+    emptyChange: {
+      ...typography.subhead,
+      color: c.secondaryText,
+      textAlign: 'center',
+      paddingVertical: spacing.lg,
+      paddingHorizontal: spacing.md,
+    },
+    changeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.s12,
+    },
+    rowDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+    },
+    changeTextBlock: {
+      flex: 1,
+      gap: 3,
+    },
+    changeTitleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    changeTitle: {
+      ...typography.subhead,
+      fontWeight: '600',
+      color: c.text,
+    },
+    changeDate: {
+      ...typography.caption2,
+      color: c.secondaryText,
+      marginLeft: 'auto',
+    },
+    changeSubtitle: {
+      ...typography.footnote,
+      color: c.secondaryText,
+    },
+    deleteButton: {
+      width: touch.min,
+      height: touch.min,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    formCard: {
+      marginTop: spacing.sm,
+      gap: spacing.xs,
+    },
+    fieldLabel: {
+      ...typography.footnote,
+      fontWeight: '600',
+      color: c.secondaryText,
+      marginTop: spacing.sm,
+    },
+    chipRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 6,
+    },
+    chip: {
+      minHeight: touch.min,
+      minWidth: touch.min,
+      paddingHorizontal: spacing.s12,
+      borderRadius: radius.sm,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    chipSelected: {
+      backgroundColor: c.blueSoft,
+      borderColor: c.blue,
+    },
+    chipText: {
+      ...typography.footnote,
+      fontWeight: '600',
+      color: c.secondaryText,
+    },
+    chipTextSelected: {
+      color: c.blueOnSoft,
+    },
+    currentHint: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      backgroundColor: c.surface,
+      borderRadius: radius.sm,
+      paddingHorizontal: spacing.s12,
+      paddingVertical: spacing.sm,
+      marginTop: spacing.sm,
+      lineHeight: 18,
+    },
+    fieldInput: {
+      minHeight: touch.min,
+      borderRadius: radius.md,
+      backgroundColor: c.surface,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+      ...typography.body,
+      color: c.text,
+    },
+    errorText: {
+      ...typography.footnote,
+      color: c.redOnSoft,
+      marginTop: spacing.sm,
+    },
+    noticeText: {
+      ...typography.footnote,
+      color: c.greenOnSoft,
+      marginTop: spacing.sm,
+    },
+    submitButton: {
+      minHeight: touch.min,
+      borderRadius: radius.md,
+      backgroundColor: c.blue,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: spacing.md,
+    },
+    submitText: {
+      ...typography.subhead,
+      fontWeight: '600',
+      color: c.white,
     },
   });
 }

@@ -44,6 +44,8 @@ export interface Palette {
   hairline: string;
   /** 진행바 트랙·체크박스 테두리 같은 도형 채움 (systemFill) */
   fill: string;
+  /** 시트 뒤를 덮는 반투명 막 */
+  overlay: string;
   /** 포인트 컬러 (systemBlue) */
   blue: string;
   green: string;
@@ -83,6 +85,7 @@ export const paletteLight: Palette = {
   separator: 'rgba(60, 60, 67, 0.29)', // system separator (light)
   hairline: '#C7C7CC', // systemGray4 (light)
   fill: 'rgba(120, 120, 128, 0.16)',
+  overlay: 'rgba(0, 0, 0, 0.40)',
   blue: '#007AFF',
   green: '#34C759',
   orange: '#FF9500',
@@ -118,6 +121,7 @@ export const paletteDark: Palette = {
   separator: 'rgba(84, 84, 88, 0.60)', // separator (dark)
   hairline: '#3A3A3C', // systemGray4 (dark)
   fill: 'rgba(120, 120, 128, 0.32)',
+  overlay: 'rgba(0, 0, 0, 0.60)',
   blue: '#0A84FF',
   green: '#30D158',
   orange: '#FF9F0A',
