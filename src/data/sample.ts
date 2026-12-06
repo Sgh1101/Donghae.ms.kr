@@ -1,9 +1,9 @@
 /**
- * 샘플 데이터 (한빛중학교 예시 기반)
+ * 샘플 데이터 (동해중학교 예시 기반)
  *
- * ⚠️ 전부 화면 확인용 더미입니다. 실제 학교 공지·급식·시험 범위가 아니며,
- *    특정 학생을 알아볼 수 있는 정보(이름·번호·주소)는 넣지 않습니다.
- *    Phase 3에서 NEIS Open API(급식·학사일정)와 관리자 데이터로 교체합니다.
+ * ⚠️ 학교명만 실제(부산광역시 동래구 동해중학교)이고, 학년·반·인물·공지·급식·시험 범위는
+ *    전부 화면 확인용 더미입니다. 특정 학생을 알아볼 수 있는 정보(이름·번호·주소·실제 학급)는
+ *    넣지 않습니다. Phase 3에서 NEIS Open API(급식·학사일정)와 관리자 데이터로 교체합니다.
  */
 
 import type {
@@ -34,8 +34,8 @@ export interface SchoolProfile {
 }
 
 export const schoolProfile: SchoolProfile = {
-  name: '한빛중학교',
-  region: '한빛광역시 한빛구',
+  name: '동해중학교',
+  region: '부산광역시 동래구',
   classLabel: '2학년 1반',
   homeroomTeacher: '담임 선생님',
   todayLabel: '12월 7일 (월)',
@@ -46,7 +46,7 @@ export const principalMessage: PrincipalMessage = {
   author: '교장 선생님',
   title: '한 해를 정리하는 12월',
   message:
-    '한빛중학교 학생 여러분, 어느덧 한 해의 마지막 달입니다. 남은 기말고사와 학급 활동을 차분히 마무리하고, 겨울방학에는 스스로 세운 작은 목표 하나를 꼭 지켜 보세요. 등하굣길 안전에 특히 유의하기 바랍니다.',
+    '동해중학교 학생 여러분, 어느덧 한 해의 마지막 달입니다. 남은 기말고사와 학급 활동을 차분히 마무리하고, 겨울방학에는 스스로 세운 작은 목표 하나를 꼭 지켜 보세요. 등하굣길 안전에 특히 유의하기 바랍니다.',
 };
 
 /** 오늘의 급식 (NEIS 나이스 급식 API 응답을 화면 모양으로 옮긴 예시) */
@@ -240,7 +240,10 @@ export const classChatNotice: ClassChatNotice = {
   createdAt: '오늘 08:05',
 };
 
-/** 학급 단톡 대화 (오래된 순) */
+/** 학급 단톡 참여 인원 (샘플 — 실제 학급 인원과 무관한 예시) */
+export const classChatMemberCount = 28;
+
+/** 학급 단톡 대화 (오래된 순) — 같은 발신자가 연속으로 보낸 경우가 그룹핑 확인용으로 들어 있다 */
 export const chatMessages: ChatMessage[] = [
   {
     id: 'ch-1',
@@ -249,52 +252,97 @@ export const chatMessages: ChatMessage[] = [
     role: 'teacher',
     text: '오늘 5교시는 과학 탐구 보고서 작성 시간입니다.',
     createdAt: '08:06',
+    unread: 3,
+    reactions: [{ emoji: '❤️', count: 3 }],
   },
   {
     id: 'ch-2',
+    authorId: 'u-teacher',
+    authorName: '담임 선생님',
+    role: 'teacher',
+    text: '준비물은 자와 색연필이에요. 표지는 학교 양식으로 받습니다.',
+    createdAt: '08:06',
+    unread: 3,
+  },
+  {
+    id: 'ch-3',
     authorId: 'u-leader',
     authorName: '반장',
     role: 'leader',
     text: '네! 준비물 확인할게요.',
     createdAt: '08:09',
-  },
-  {
-    id: 'ch-3',
-    authorId: 'u-seoyeon',
-    authorName: '서연',
-    role: 'student',
-    text: '선생님, 표지는 학교 양식인가요?',
-    createdAt: '08:12',
+    unread: 2,
   },
   {
     id: 'ch-4',
+    authorId: 'u-seoyeon',
+    authorName: '서연',
+    role: 'student',
+    text: '@담임 선생님 표지는 학교 양식인가요?',
+    createdAt: '08:12',
+    unread: 2,
+    mentions: ['담임 선생님'],
+  },
+  {
+    id: 'ch-5',
     authorId: 'u-teacher',
     authorName: '담임 선생님',
     role: 'teacher',
     text: '네, 학교 양식으로 써 주세요.',
     createdAt: '08:14',
+    unread: 2,
   },
   {
-    id: 'ch-5',
+    id: 'ch-6',
+    authorId: 'u-teacher',
+    authorName: '담임 선생님',
+    role: 'teacher',
+    text: 'A4 2장 이내입니다.',
+    createdAt: '08:14',
+    unread: 2,
+  },
+  {
+    id: 'ch-7',
     authorId: 'u-me',
     authorName: '나',
     role: 'student',
     text: '오늘 안으로 올릴게요.',
     createdAt: '08:18',
     isMine: true,
+    unread: 3,
   },
   {
-    id: 'ch-6',
+    id: 'ch-8',
     authorId: 'u-minjun',
     authorName: '민준',
     role: 'student',
     text: '수학 보충은 교실에서 하나요?',
     createdAt: '08:21',
+    unread: 1,
+  },
+  {
+    id: 'ch-9',
+    authorId: 'u-leader',
+    authorName: '반장',
+    role: 'leader',
+    text: '오후 자율학습은 6교시 뒤에 시작해요.',
+    createdAt: '13:19',
+    unread: 2,
+    reactions: [{ emoji: '❤️', count: 1 }],
+  },
+  {
+    id: 'ch-10',
+    authorId: 'u-minjun',
+    authorName: '민준',
+    role: 'student',
+    text: '확인했습니다!',
+    createdAt: '13:19',
+    unread: 1,
   },
 ];
 
 /* ------------------------------------------------------------------ *
- * 시간표 — 한빛중학교 2학년 1반 (2학기)
+ * 시간표 — 동해중학교 2학년 1반 (2학기)
  *
  * ⚠️ 과목·선생님·교실은 전부 가상입니다.
  *    Phase 3에서 NEIS `misTimetable` 어댑터가 `sampleTimetable.slots`와 같은 모양으로
