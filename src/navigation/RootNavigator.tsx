@@ -6,6 +6,8 @@ import { useColorScheme } from 'react-native';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import BoardClassesScreen from '../screens/BoardClassesScreen';
 import BoardTeachersScreen from '../screens/BoardTeachersScreen';
+import NewsletterDetailScreen from '../screens/NewsletterDetailScreen';
+import NewslettersScreen from '../screens/NewslettersScreen';
 import NoticeDetailScreen from '../screens/NoticeDetailScreen';
 import QuestionFormScreen from '../screens/QuestionFormScreen';
 import TeacherMobileScreen from '../screens/TeacherMobileScreen';
@@ -38,6 +40,8 @@ const linking = {
       BoardClasses: 'board/classes',
       NoticeDetail: 'notice/:noticeId',
       QuestionForm: 'question',
+      Newsletters: 'newsletters',
+      NewsletterDetail: 'newsletters/:newsletterId',
     },
   },
 };
@@ -72,6 +76,8 @@ export default function RootNavigator() {
         <Stack.Screen name="BoardTeachers" component={BoardTeachersScreen} />
         <Stack.Screen name="BoardClasses" component={BoardClassesScreen} />
         <Stack.Screen name="NoticeDetail" component={NoticeDetailScreen} />
+        <Stack.Screen name="Newsletters" component={NewslettersScreen} />
+        <Stack.Screen name="NewsletterDetail" component={NewsletterDetailScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>
     </NavigationContainer>

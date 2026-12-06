@@ -19,12 +19,12 @@ import {
 } from '../components/BoardKit';
 import {
   boardSchool,
-  buildBoardDay,
   clockLabel,
   currentPeriod,
   type BoardClassDay,
   type BoardPeriodCell,
 } from '../data/boards';
+import { useBoardData } from '../data/useBoardData';
 import type { RootStackParamList } from '../navigation/types';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
@@ -45,8 +45,8 @@ export default function BoardClassesScreen() {
   const { width, height } = useWindowDimensions();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const now = useBoardClock();
-  const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-  const day = useMemo(() => buildBoardDay(now), [dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const board = useBoardData(now);
+  const day = board.day;
   const current = currentPeriod(day, now);
   const [grade, setGrade] = useState<GradeFilter>('all');
 
@@ -142,6 +142,15 @@ export default function BoardClassesScreen() {
         </View>
 
         <View style={s.grid}>
+          {classes.length === 0 ? (
+            <View style={s.emptyBox}>
+              <Text style={s.emptyText}>
+                {board.loading
+                  ? '학반 정보를 불러오는 중…'
+                  : '보여 줄 학반이 없어요. 관리자가 학기·반을 설정하고 담임을 배정하면 여기에 보여요.'}
+              </Text>
+            </View>
+          ) : null}
           {classes.map((classDay, index) => (
             <View
               key={classDay.classInfo.id}
@@ -156,7 +165,7 @@ export default function BoardClassesScreen() {
           <Text style={s.footText}>
             지금 {current ? `${current}교시` : '수업 시간 아님'} · 각 반 1~7교시 · 변경된 칸은 색으로 표시돼요
           </Text>
-          <BoardFooterNote />
+          <BoardFooterNote live={board.live} note={board.error ? `오류: ${board.error}` : board.note} />
         </View>
       </ScrollView>
     </View>
@@ -245,7 +254,11 @@ function PeriodRow({ cell, live, minHeight }: { cell: BoardPeriodCell; live: boo
           style={[s.periodSubject, kind ? { color: changeInk(c, kind) } : null]}
           numberOfLines={1}
         >
-          {canceled ? `${cell.change?.originalSubject} 결강` : cell.hasClass ? cell.subject : '수업 없음'}
+          {canceled
+            ? `${cell.change?.originalSubject} 결강`
+            : cell.hasClass || cell.subject === '수업 정보 없음'
+              ? cell.subject
+              : '수업 없음'}
         </Text>
         <Text style={s.periodMeta} numberOfLines={1}>
           {canceled
@@ -314,6 +327,8 @@ function createStyles(c: Palette) {
     tabCount: { ...typography.caption, color: c.secondaryText },
 
     grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.s12, alignItems: 'stretch' },
+    emptyBox: { flex: 1, minHeight: 160, alignItems: 'center', justifyContent: 'center', padding: spacing.lg },
+    emptyText: { ...typography.subhead, color: c.secondaryText, textAlign: 'center' },
 
     classCard: { padding: spacing.s12, gap: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderColor: c.glassBorder },
     classCardChanged: { borderColor: c.orange, borderWidth: 1 },

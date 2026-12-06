@@ -10,6 +10,7 @@ import Card from '../components/Card';
 import GradientBackdrop from '../components/GradientBackdrop';
 import LiveApprovalPanels from '../components/LiveApprovalPanels';
 import Pill from '../components/Pill';
+import TeacherAssignmentPanel from '../components/TeacherAssignmentPanel';
 import TeacherAuthGate from '../components/TeacherAuthGate';
 import {
   FormPreview,
@@ -46,7 +47,7 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 /** PC 2단 레이아웃 기준 폭 (docs/deploy-vercel.md) */
 export const ADMIN_WIDE_BREAKPOINT = 1280;
 
-type MenuKey = 'home' | TeacherFormId | 'approvals';
+type MenuKey = 'home' | TeacherFormId | 'approvals' | 'assignments';
 
 interface MenuEntry {
   key: MenuKey;
@@ -64,6 +65,7 @@ const MENU: MenuEntry[] = [
     caption: form.audience,
   })),
   { key: 'approvals', label: '승인 관리', icon: 'person-add-outline', caption: '학생·교사 승인 대기' },
+  { key: 'assignments', label: '담당 반 배정', icon: 'people-outline', caption: '교사 학년·반·담임/교과 지정' },
 ];
 
 /**
@@ -203,6 +205,8 @@ function AdminDashboardContent() {
               ) : null}
 
               {menu === 'approvals' ? <LiveApprovalPanels caps={caps} role={role} wide={isWide} /> : null}
+
+              {menu === 'assignments' ? <TeacherAssignmentPanel role={role} wide={isWide} /> : null}
             </Card>
 
             <View style={s.panelFooter}>
@@ -429,6 +433,7 @@ function BoardLinksCard({
 function PanelHeader({ menu, scopeLabel }: { menu: MenuKey; scopeLabel: string }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
+  const auth = useAuth();
   const entry = MENU.find((item) => item.key === menu);
   const form = TEACHER_FORMS.find((item) => item.id === menu);
 
@@ -438,7 +443,13 @@ function PanelHeader({ menu, scopeLabel }: { menu: MenuKey; scopeLabel: string }
         <Text style={s.panelTitle}>{entry?.label ?? '대시보드'}</Text>
         <Text style={s.panelCaption}>{form ? `${form.description} · ${scopeLabel}` : (entry?.caption ?? '')}</Text>
       </View>
-      <PreviewBanner note="미리보기 · 저장·승인은 Supabase 연결 후 동작해요." />
+      <PreviewBanner
+        note={
+          auth.serverMode
+            ? '실시간 · 저장·승인은 서버(Supabase)에 바로 반영돼요.'
+            : '미리보기 · 저장·승인은 Supabase 연결 후 동작해요.'
+        }
+      />
     </View>
   );
 }

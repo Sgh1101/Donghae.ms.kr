@@ -11,10 +11,8 @@ import Pill from '../components/Pill';
 import ProgressBar from '../components/ProgressBar';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
-import {
-  checklistItems,
-  schoolProfile,
-} from '../data/sample';
+import { schoolProfile } from '../data/sample';
+import { useChecklist } from '../data/useChecklist';
 import { useQaStore } from '../data/QaContext';
 import { useAuth } from '../state/AuthProvider';
 import { useContent } from '../state/ContentProvider';
@@ -32,22 +30,15 @@ export default function ClassScreen() {
   const navigation = useNavigation<ClassNavigationProp>();
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [blockedIds, setBlockedIds] = useState<Record<string, boolean>>({});
   const { items: qaItems, deleteQuestion } = useQaStore();
   const auth = useAuth();
   const { assignments, examScopes, source, loading } = useContent();
+  const checklist = useChecklist();
 
-  const doneCount = useMemo(
-    () => checklistItems.filter((item) => checkedItems[item.id]).length,
-    [checkedItems],
-  );
+  const doneCount = checklist.doneCount;
 
   const visibleQa = qaItems.filter((item) => !blockedIds[item.id]);
-
-  const toggleItem = (id: string) => {
-    setCheckedItems((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
 
   const handleReport = (item: QaItem) => {
     Alert.alert(
@@ -125,30 +116,40 @@ export default function ClassScreen() {
         ))}
       </Card>
 
-      {/* 제출 종이 체크리스트 */}
+      {/* 제출 종이 체크리스트 — 서버 모드에서는 `submissions`에 저장된다 */}
       <SectionHeader
         title="제출 종이 체크리스트"
-        caption={`${doneCount} / ${checklistItems.length} 완료`}
+        caption={`${doneCount} / ${checklist.items.length} 완료`}
       />
       <Card>
         <View style={styles.progressBlock}>
-          <ProgressBar value={checklistItems.length ? doneCount / checklistItems.length : 0} />
+          <ProgressBar value={checklist.items.length ? doneCount / checklist.items.length : 0} />
           <Text style={styles.progressLabel}>
-            {doneCount === checklistItems.length
-              ? '모두 제출 완료! 🎉'
-              : `${checklistItems.length - doneCount}개 남았어요`}
+            {checklist.items.length === 0
+              ? checklist.loading
+                ? '제출물을 불러오는 중…'
+                : checklist.source === 'server'
+                  ? '아직 등록된 제출물이 없어요. 선생님이 수행평가·과제를 올리면 여기에 보여요.'
+                  : '제출물이 없어요.'
+              : doneCount === checklist.items.length
+                ? '모두 제출 완료! 🎉'
+                : `${checklist.items.length - doneCount}개 남았어요`}
           </Text>
+          {checklist.source === 'server' ? (
+            <Text style={styles.progressLabel}>체크하면 서버에 저장돼요 · 다른 기기에서도 그대로 보여요</Text>
+          ) : null}
         </View>
-        {checklistItems.map((item, index) => (
+        {checklist.items.map((item, index) => (
           <CheckRow
             key={item.id}
             title={item.title}
             subtitle={`${item.subject} · ${item.due}${item.note ? ` · ${item.note}` : ''}`}
-            checked={Boolean(checkedItems[item.id])}
-            onToggle={() => toggleItem(item.id)}
-            isLast={index === checklistItems.length - 1}
+            checked={checklist.isChecked(item)}
+            onToggle={() => void checklist.toggle(item)}
+            isLast={index === checklist.items.length - 1}
           />
         ))}
+        {checklist.error ? <Text style={styles.checklistError}>{checklist.error}</Text> : null}
       </Card>
 
       {/* 공지 Q&A */}
@@ -295,6 +296,11 @@ function createStyles(c: Palette) {
       ...typography.subhead,
       color: c.secondaryText,
       textAlign: 'center',
+    },
+    checklistError: {
+      ...typography.caption,
+      color: c.red,
+      marginTop: spacing.sm,
     },
     qaCard: {
       marginBottom: spacing.s12,

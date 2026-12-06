@@ -10,6 +10,7 @@ import Card from '../components/Card';
 import GradientBackdrop from '../components/GradientBackdrop';
 import LiveApprovalPanels from '../components/LiveApprovalPanels';
 import Pill from '../components/Pill';
+import TeacherAssignmentPanel from '../components/TeacherAssignmentPanel';
 import TeacherAuthGate from '../components/TeacherAuthGate';
 import {
   FormPreview,
@@ -170,7 +171,11 @@ function TeacherMobileContent() {
               ) : null}
 
               {section === 'approve' ? (
-                <LiveApprovalPanels caps={caps} role={role} />
+                <>
+                  <LiveApprovalPanels caps={caps} role={role} />
+                  {/* 승인 다음 단계 — 담당 반·역할 배정 (교장·교감만 저장) */}
+                  <TeacherAssignmentPanel role={role} />
+                </>
               ) : null}
             </>
           )}

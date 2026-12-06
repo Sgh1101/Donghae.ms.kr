@@ -14,8 +14,10 @@ import type {
   Assignment,
   ChatMessage,
   ChatRole,
+  ChecklistItem,
   ClassTimetable,
   ExamScope,
+  Newsletter,
   NoticeAttachment,
   NoticeCategory,
   PrincipalMessage,
@@ -987,5 +989,448 @@ export async function fetchSchoolEvents(): Promise<AcademicEvent[]> {
     date: row.starts_on,
     dday: ddayFromDate(row.starts_on),
     kind: row.kind === '시험' || row.kind === '행사' || row.kind === '방학' ? row.kind : '기타',
+  }));
+}
+
+/* ------------------------------------------------------------------ *
+ * 가정통신문 (newsletters) — 교장·교감 등록, 학생 학년 대상 읽기
+ * ------------------------------------------------------------------ */
+
+interface NewsletterRow {
+  id: string;
+  target_grade: number | null;
+  title: string;
+  body: string;
+  attachments: unknown;
+  published_at: string | null;
+  created_at: string;
+}
+
+export async function fetchNewsletters(limit = 30): Promise<Newsletter[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('newsletters')
+    .select('id, target_grade, title, body, attachments, published_at, created_at')
+    .order('published_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return ((data as NewsletterRow[] | null) ?? []).map((row) => {
+    const body = row.body ?? '';
+    const publishedAt = row.published_at ?? row.created_at;
+    return {
+      id: row.id,
+      title: row.title,
+      body,
+      summary: body.replace(/\s+/g, ' ').slice(0, 90),
+      attachments: toAttachments(row.attachments),
+      targetGrade: row.target_grade,
+      date: isoDate(publishedAt),
+      isNew: Date.now() - new Date(publishedAt).getTime() < 3 * 86_400_000,
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * 제출물 체크리스트 (submissions) — 학생은 자기 것만 체크
+ * ------------------------------------------------------------------ */
+
+export interface StudentChecklistItem extends ChecklistItem {
+  assessmentId: string;
+  submitted: boolean;
+  /** 서버 제출 상태 — 화면은 submitted만 쓰지만 마감 지난 미제출을 late로 안내할 수 있게 남긴다 */
+  serverStatus: 'pending' | 'submitted' | 'late';
+}
+
+interface SubmissionRow {
+  id: string;
+  assessment_id: string;
+  student_id: string;
+  status: 'pending' | 'submitted' | 'late';
+  note: string | null;
+}
+
+/**
+ * 우리 반 수행평가·과제를 제출물 체크리스트로 읽는다.
+ * - 제출 행이 없으면 미제출(pending)
+ * - `submissions` RLS상 학생은 자기 행만 보인다
+ */
+export async function fetchStudentChecklist(
+  classId: string,
+  studentId: string,
+): Promise<StudentChecklistItem[]> {
+  const client = requireSupabase();
+  const [assessmentResult, submissionResult] = await Promise.all([
+    client
+      .from('assessments')
+      .select('id, subject, title, description, kind, due_date')
+      .eq('class_id', classId)
+      .order('due_date', { ascending: true, nullsFirst: false }),
+    client
+      .from('submissions')
+      .select('id, assessment_id, student_id, status, note')
+      .eq('class_id', classId)
+      .eq('student_id', studentId),
+  ]);
+  if (assessmentResult.error) throw assessmentResult.error;
+  if (submissionResult.error) throw submissionResult.error;
+
+  type AssessmentLite = {
+    id: string;
+    subject: string;
+    title: string;
+    description: string;
+    kind: string;
+    due_date: string | null;
+  };
+  const byAssessment = new Map<string, SubmissionRow>();
+  for (const row of (submissionResult.data as SubmissionRow[] | null) ?? []) {
+    byAssessment.set(row.assessment_id, row);
+  }
+
+  return ((assessmentResult.data as AssessmentLite[] | null) ?? []).map((row) => {
+    const submission = byAssessment.get(row.id);
+    return {
+      id: row.id,
+      assessmentId: row.id,
+      title: row.title,
+      subject: row.subject,
+      due: row.due_date ?? '',
+      note: row.description || undefined,
+      submitted: submission?.status === 'submitted' || submission?.status === 'late',
+      serverStatus: submission?.status ?? 'pending',
+    };
+  });
+}
+
+/** 제출 체크 토글 — (assessment_id, student_id) 한 행을 upsert 한다 */
+export async function setSubmissionChecked(input: {
+  classId: string;
+  assessmentId: string;
+  studentId: string;
+  checked: boolean;
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.from('submissions').upsert(
+    {
+      class_id: input.classId,
+      assessment_id: input.assessmentId,
+      student_id: input.studentId,
+      status: input.checked ? 'submitted' : 'pending',
+      submitted_at: input.checked ? new Date().toISOString() : null,
+    },
+    { onConflict: 'assessment_id,student_id' },
+  );
+  if (error) throw error;
+}
+
+/* ------------------------------------------------------------------ *
+ * 담당 반 배정 (memberships) — 교장·교감이 교사의 반·역할을 지정·수정·해제
+ * ------------------------------------------------------------------ */
+
+export interface TeacherClassAssignment {
+  membershipId: string;
+  profileId: string;
+  name: string;
+  classId: string | null;
+  classLabel: string;
+  role: AppRole;
+  status: ApprovalStatus;
+  createdAt: string;
+}
+
+/** 학교(또는 내가 볼 수 있는) 교사 반 배정 전체 — RLS가 범위를 정한다 */
+export async function fetchTeacherAssignments(): Promise<TeacherClassAssignment[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('memberships')
+    .select(
+      'id, class_id, profile_id, role, status, created_at, classes!memberships_class_id_fkey(label, grade, class_no), profiles!memberships_profile_id_fkey(display_name)',
+    )
+    .in('role', ['homeroom_teacher', 'subject_teacher'])
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+
+  type Row = {
+    id: string;
+    class_id: string | null;
+    profile_id: string;
+    role: AppRole;
+    status: ApprovalStatus;
+    created_at: string;
+    classes?: { label: string | null; grade: number; class_no: number } | { label: string | null; grade: number; class_no: number }[] | null;
+    profiles?: { display_name: string | null } | { display_name: string | null }[] | null;
+  };
+
+  const takeOne = <T,>(value: T | T[] | null | undefined): T | null =>
+    Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
+
+  return ((data as unknown as Row[] | null) ?? []).map((row) => {
+    const cls = takeOne(row.classes);
+    const profile = takeOne(row.profiles);
+    return {
+      membershipId: row.id,
+      profileId: row.profile_id,
+      name: profile?.display_name ?? '이름 없음',
+      classId: row.class_id,
+      classLabel: cls?.label ?? (cls ? `${cls.grade}학년 ${cls.class_no}반` : '반 미지정'),
+      role: row.role,
+      status: row.status,
+      createdAt: row.created_at,
+    };
+  });
+}
+
+async function syncHomeroomTeacherColumn(classId: string, profileId: string | null): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.from('classes').update({ homeroom_teacher_id: profileId }).eq('id', classId);
+  if (error) throw error;
+}
+
+/**
+ * 담임으로 배정하면 프로필 직급도 담임으로 올린다.
+ * (교과 선생님이 담임을 맡았는데 앱이 교과 화면만 보여 주면 학생 승인을 할 수 없다)
+ * 실패해도 배정 자체는 유지한다 — 직급 열은 관리자만 바꿀 수 있어 RLS가 막을 수 있다.
+ */
+async function promoteProfileForHomeroom(profileId: string): Promise<void> {
+  const client = requireSupabase();
+  await client
+    .from('profiles')
+    .update({ role: 'homeroom_teacher' })
+    .eq('id', profileId)
+    .eq('role', 'subject_teacher');
+}
+
+async function demoteProfileIfNoHomeroom(profileId: string): Promise<void> {
+  const client = requireSupabase();
+  const { count } = await client
+    .from('memberships')
+    .select('id', { count: 'exact', head: true })
+    .eq('profile_id', profileId)
+    .eq('role', 'homeroom_teacher')
+    .eq('status', 'approved');
+  if (count && count > 0) return;
+  await client
+    .from('profiles')
+    .update({ role: 'subject_teacher' })
+    .eq('id', profileId)
+    .eq('role', 'homeroom_teacher');
+}
+
+export async function assignTeacherToClass(input: {
+  profileId: string;
+  classId: string;
+  role: 'homeroom_teacher' | 'subject_teacher';
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.from('memberships').insert({
+    school_id: await schoolIdOfClass(input.classId),
+    class_id: input.classId,
+    profile_id: input.profileId,
+    role: input.role,
+    status: 'approved',
+  });
+  if (error) throw error;
+
+  if (input.role === 'homeroom_teacher') {
+    await syncHomeroomTeacherColumn(input.classId, input.profileId);
+    await promoteProfileForHomeroom(input.profileId);
+  }
+}
+
+export async function updateTeacherAssignmentRole(input: {
+  membershipId: string;
+  profileId: string;
+  classId: string;
+  role: 'homeroom_teacher' | 'subject_teacher';
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.from('memberships').update({ role: input.role }).eq('id', input.membershipId);
+  if (error) throw error;
+
+  if (input.role === 'homeroom_teacher') {
+    await syncHomeroomTeacherColumn(input.classId, input.profileId);
+    await promoteProfileForHomeroom(input.profileId);
+  } else {
+    // 담임에서 교과로 내리면 학급의 담임 열이 그대로면 안 된다
+    const { data } = await client
+      .from('classes')
+      .select('homeroom_teacher_id')
+      .eq('id', input.classId)
+      .maybeSingle();
+    if ((data as { homeroom_teacher_id: string | null } | null)?.homeroom_teacher_id === input.profileId) {
+      await syncHomeroomTeacherColumn(input.classId, null);
+    }
+    await demoteProfileIfNoHomeroom(input.profileId);
+  }
+}
+
+export async function removeTeacherAssignment(input: {
+  membershipId: string;
+  profileId: string;
+  classId: string | null;
+  role: AppRole;
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.from('memberships').delete().eq('id', input.membershipId);
+  if (error) throw error;
+
+  if (input.classId) {
+    const { data } = await client
+      .from('classes')
+      .select('homeroom_teacher_id')
+      .eq('id', input.classId)
+      .maybeSingle();
+    if ((data as { homeroom_teacher_id: string | null } | null)?.homeroom_teacher_id === input.profileId) {
+      await syncHomeroomTeacherColumn(input.classId, null);
+    }
+  }
+  if (input.role === 'homeroom_teacher') await demoteProfileIfNoHomeroom(input.profileId);
+}
+
+async function schoolIdOfClass(classId: string): Promise<string> {
+  const client = requireSupabase();
+  const { data, error } = await client.from('classes').select('school_id').eq('id', classId).maybeSingle();
+  if (error) throw error;
+  const row = data as { school_id: string } | null;
+  if (!row?.school_id) throw new Error('반 정보를 찾을 수 없어요.');
+  return row.school_id;
+}
+
+/* ------------------------------------------------------------------ *
+ * TV 보드 실데이터 — classes · profiles(교사) · timetable_overrides
+ * ------------------------------------------------------------------ */
+
+export interface BoardRosterClass {
+  id: string;
+  grade: number;
+  classNo: number;
+  label: string;
+  shortLabel: string;
+  homeroomTeacherId: string | null;
+}
+
+export interface BoardRosterTeacher {
+  id: string;
+  name: string;
+  subject: string | null;
+  role: AppRole;
+  homeroomClassId: string | null;
+}
+
+export interface BoardRoster {
+  classes: BoardRosterClass[];
+  teachers: BoardRosterTeacher[];
+  /** 보드에 올린 학년도·학기 */
+  academicYear: number | null;
+  semester: number | null;
+}
+
+/**
+ * 보드에 올릴 반·교사 명단.
+ * - 반은 최신 학년도·학기의 것만 쓴다 (학기 바뀐 지난 반이 TV에 섞이지 않게)
+ * - 교사는 승인된 담임·교과 프로필 + 승인된 반 소속
+ * - RLS상 교장·교감은 전체, 담임·교과는 자기가 볼 수 있는 반/교사만 나온다
+ */
+export async function fetchBoardRoster(): Promise<BoardRoster> {
+  const client = requireSupabase();
+  const { data: classData, error: classError } = await client
+    .from('classes')
+    .select('id, grade, class_no, label, homeroom_teacher_id, academic_year, semester')
+    .order('academic_year', { ascending: false })
+    .order('semester', { ascending: false })
+    .order('grade', { ascending: true })
+    .order('class_no', { ascending: true });
+  if (classError) throw classError;
+
+  type ClassLite = {
+    id: string;
+    grade: number;
+    class_no: number;
+    label: string | null;
+    homeroom_teacher_id: string | null;
+    academic_year: number;
+    semester: number;
+  };
+  const classRows = (classData as ClassLite[] | null) ?? [];
+  const academicYear = classRows.reduce((max, row) => Math.max(max, row.academic_year), 0) || null;
+  const sameYear = academicYear ? classRows.filter((row) => row.academic_year === academicYear) : [];
+  const semester = sameYear.reduce((max, row) => Math.max(max, row.semester), 0) || null;
+  const classes: BoardRosterClass[] = sameYear
+    .filter((row) => row.semester === semester)
+    .map((row) => ({
+      id: row.id,
+      grade: row.grade,
+      classNo: row.class_no,
+      label: row.label ?? `${row.grade}학년 ${row.class_no}반`,
+      shortLabel: `${row.grade}-${row.class_no}`,
+      homeroomTeacherId: row.homeroom_teacher_id,
+    }));
+
+  const { data: teacherData, error: teacherError } = await client
+    .from('profiles')
+    .select('id, display_name, subject, role')
+    .in('role', ['homeroom_teacher', 'subject_teacher'])
+    .eq('status', 'approved')
+    .order('display_name', { ascending: true });
+  if (teacherError) throw teacherError;
+
+  type TeacherLite = { id: string; display_name: string; subject: string | null; role: AppRole };
+  const homeroomByTeacher = new Map<string, string>();
+  for (const cls of classes) {
+    if (cls.homeroomTeacherId) homeroomByTeacher.set(cls.homeroomTeacherId, cls.id);
+  }
+
+  const teachers: BoardRosterTeacher[] = ((teacherData as TeacherLite[] | null) ?? []).map((row) => ({
+    id: row.id,
+    name: row.display_name,
+    subject: row.subject ?? null,
+    role: row.role,
+    homeroomClassId: homeroomByTeacher.get(row.id) ?? null,
+  }));
+
+  return { classes, teachers, academicYear, semester };
+}
+
+export interface BoardOverride {
+  classId: string;
+  date: string;
+  period: number;
+  kind: TimetableChangeKind;
+  subject: string | null;
+  teacherName: string | null;
+  room: string | null;
+  note: string | null;
+}
+
+/** 그날의 보강·결강·단축·특별실 — 보드는 이 행만 실시간으로 반영한다 */
+export async function fetchBoardOverrides(date: string): Promise<BoardOverride[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('timetable_overrides')
+    .select('class_id, date, period, kind, subject, teacher_name, room, note')
+    .eq('date', date)
+    .order('period', { ascending: true });
+  if (error) throw error;
+
+  type Row = {
+    class_id: string;
+    date: string;
+    period: number;
+    kind: TimetableChangeKind;
+    subject: string | null;
+    teacher_name: string | null;
+    room: string | null;
+    note: string | null;
+  };
+  return ((data as Row[] | null) ?? []).map((row) => ({
+    classId: row.class_id,
+    date: isoDate(row.date),
+    period: row.period,
+    kind: row.kind,
+    subject: row.subject,
+    teacherName: row.teacher_name,
+    room: row.room,
+    note: row.note,
   }));
 }

@@ -9,13 +9,15 @@
 | ① | **학생용 앱 웹뷰** | 학생 (승인 후) | `donghaeon-web` | `/` | 390pt (모바일) |
 | ② | **선생님 모바일 화면** | 담임·교과·교장·교감 | `donghaeon-teacher` | `/teacher` | 390~430pt (모바일) |
 | ③ | **선생님 PC 대시보드** | 담임·교과·교장·교감 | `donghaeon-teacher` (같은 배포, 넓은 화면) | `/admin` | 1280pt 이상 (2단 레이아웃) |
-| ④ | **교무실 PC·모니터 보드** | 교무실 (로그인 없이 표시) | `donghaeon-teacher` (같은 배포) | `/board/teachers` | 1440×900 (1920×1080까지 스크롤 없음) |
+| ④ | **교무실 PC·모니터 보드** | 교무실 (교사 계정으로 로그인해 표시) | `donghaeon-teacher` (같은 배포) | `/board/teachers` | 1440×900 (1920×1080까지 스크롤 없음) |
 | ⑤ | **현관·복도 TV 보드** | 현관·복도 (로그인 없이 표시) | `donghaeon-teacher` (같은 배포) | `/board/classes` | 1440×900 (1920×1080까지 스크롤 없음) |
 
 - ②와 ③은 **같은 배포**의 두 라우트다. `/admin`은 좁은 폭에서 자동으로 **모바일 관리자 모드 1단**으로 접힌다.
 - ④⑤는 **현재 미리보기 데이터**(`src/data/boards.ts`)로 그린다. 보드의 Supabase 연결은 후속이다. 주말에는 다음 수업일(월요일) 시간표를 안내 배지와 함께 보여 준다.
 - ①~③은 Supabase Auth·DB·Realtime에 연결됐다. 로그인 전·환경변수 없음이면 각 화면이 샘플(미리보기)로 동작하고 `ConnectionBadge`/`PreviewBanner`가 그 상태를 밝힌다.
 - `/admin` 사이드바의 **TV 보드 바로가기**가 ④⑤로 연결된다.
+- **TV 보드의 서버 데이터**: 교사 계정으로 로그인해 두면 `classes`·`profiles`·`timetable_overrides`를 읽어 오늘 변경이 Realtime으로 갱신된다. 로그인 전에는 `anon` 권한이 없어 미리보기로 돌아간다. 정규 주간 시간표는 NEIS `misTimetable` 키가 있을 때만 채워진다.
+- 학생 화면의 **가정통신문**은 `/newsletters`(목록)·`/newsletters/:id`(상세) 딥링크로도 열린다.
 - 로그인은 Supabase Auth 하나. 어느 배포로 들어와도 **RLS가 직급별 권한을 서버에서 강제**한다
   (`supabase/migrations/0001_initial_schema.sql`).
 
@@ -72,7 +74,7 @@ EXPO_PUBLIC_SCHOOL_ID=
 
 > 클라이언트는 이 준비가 안 되어 있어도 미리보기로 안전하게 동작한다. 준비가 끝나면 Vercel을 재배포하면 로그인·저장·Realtime이 켜진다.
 
-`vercel.json`이 SPA 딥링크(`/teacher`, `/admin`, `/board/teachers`, `/board/classes`, `/notice/:id`)를 `index.html`로 되돌린다.
+`vercel.json`이 SPA 딥링크(`/teacher`, `/admin`, `/board/teachers`, `/board/classes`, `/newsletters`, `/newsletters/:id`, `/notice/:id`)를 `index.html`로 되돌린다.
 
 ## 배포 순서 (사람이 로그인해서 하는 부분)
 

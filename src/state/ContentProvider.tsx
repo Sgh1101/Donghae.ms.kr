@@ -21,12 +21,14 @@ import {
   academicEvents as sampleEvents,
   assignments as sampleAssignments,
   examScopes as sampleExamScopes,
+  newsletters as sampleNewsletters,
   principalMessage as samplePrincipalMessage,
   schoolNotices as sampleNotices,
 } from '../data/sample';
 import {
   fetchAssessments,
   fetchExamScopes,
+  fetchNewsletters,
   fetchNotices,
   fetchPrincipalMessage,
   fetchSchoolEvents,
@@ -34,7 +36,14 @@ import {
   subscribeToNotices,
 } from '../data/supabaseRepo';
 import { describeSupabaseError } from '../lib/supabase';
-import type { AcademicEvent, Assignment, ExamScope, PrincipalMessage, SchoolNotice } from '../types';
+import type {
+  AcademicEvent,
+  Assignment,
+  ExamScope,
+  Newsletter,
+  PrincipalMessage,
+  SchoolNotice,
+} from '../types';
 import { useAuth } from './AuthProvider';
 
 interface ContentContextValue {
@@ -47,6 +56,8 @@ interface ContentContextValue {
   assignments: Assignment[];
   examScopes: ExamScope[];
   events: AcademicEvent[];
+  /** 가정통신문 — 서버 모드에서는 교사가 등록한 글만, 미리보기에서는 빈 목록 */
+  newsletters: Newsletter[];
   /** 서버 모드에서 과목·공지를 등록한 뒤 호출 */
   refresh: () => Promise<void>;
 }
@@ -65,6 +76,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [examScopes, setExamScopes] = useState<ExamScope[]>([]);
   const [events, setEvents] = useState<AcademicEvent[]>([]);
+  const [newsletters, setNewsletters] = useState<Newsletter[]>([]);
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
@@ -72,10 +84,11 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
     const current = ++requestId.current;
     setLoading(true);
     try {
-      const [nextNotices, nextPrincipal, nextEvents] = await Promise.all([
+      const [nextNotices, nextPrincipal, nextEvents, nextNewsletters] = await Promise.all([
         fetchNotices(),
         fetchPrincipalMessage(),
         fetchSchoolEvents().catch(() => [] as AcademicEvent[]),
+        fetchNewsletters().catch(() => [] as Newsletter[]),
       ]);
       const [nextAssignments, nextScopes] = classId
         ? await Promise.all([fetchAssessments(classId), fetchExamScopes(classId)])
@@ -84,6 +97,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
       setNotices(nextNotices);
       setPrincipal(nextPrincipal);
       setEvents(nextEvents);
+      setNewsletters(nextNewsletters);
       setAssignments(nextAssignments);
       setExamScopes(nextScopes);
       setError(null);
@@ -101,6 +115,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
     setAssignments([]);
     setExamScopes([]);
     setEvents([]);
+    setNewsletters([]);
     if (serverMode) void load();
   }, [serverMode, classId, auth.userId, load]);
 
@@ -132,6 +147,7 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
         assignments: sampleAssignments,
         examScopes: sampleExamScopes,
         events: sampleEvents,
+        newsletters: sampleNewsletters,
         refresh: async () => undefined,
       };
     }
@@ -144,9 +160,10 @@ export function ContentProvider({ children }: { children: React.ReactNode }) {
       assignments,
       examScopes,
       events: events,
+      newsletters,
       refresh: load,
     };
-  }, [serverMode, loading, error, notices, principal, assignments, examScopes, events, load]);
+  }, [serverMode, loading, error, notices, principal, assignments, examScopes, events, newsletters, load]);
 
   return <ContentContext.Provider value={value}>{children}</ContentContext.Provider>;
 }

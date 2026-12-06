@@ -20,11 +20,11 @@ import {
 } from '../components/BoardKit';
 import {
   boardSchool,
-  buildBoardDay,
   clockLabel,
   currentPeriod,
   type BoardTeacherCell,
 } from '../data/boards';
+import { useBoardData } from '../data/useBoardData';
 import type { RootStackParamList } from '../navigation/types';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
@@ -51,8 +51,8 @@ export default function BoardTeachersScreen() {
   const { height } = useWindowDimensions();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const now = useBoardClock();
-  const dayKey = `${now.getFullYear()}-${now.getMonth()}-${now.getDate()}`;
-  const day = useMemo(() => buildBoardDay(now), [dayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const board = useBoardData(now);
+  const day = board.day;
   const current = currentPeriod(day, now);
 
   const periodTimes = day.classes[0]?.periods ?? [];
@@ -61,7 +61,9 @@ export default function BoardTeachersScreen() {
    * 교사 줄 높이 — 화면 높이에 맞춰 늘려 1440×900·1920×1080 TV에서 스크롤 없이 채운다.
    * 250 = 보드 머리·표 머리·아래 안내·여백 (실측), 9 = 교사 수
    */
-  const rowHeight = Math.round(Math.min(88, Math.max(64, (height - 250) / 9)));
+  const rowHeight = Math.round(
+    Math.min(88, Math.max(56, (height - 250) / Math.max(1, day.teachers.length))),
+  );
 
   return (
     <View style={s.root}>
@@ -116,6 +118,16 @@ export default function BoardTeachersScreen() {
               })}
             </View>
 
+            {day.teachers.length === 0 ? (
+              <View style={s.emptyRow}>
+                <Text style={s.emptyText}>
+                  {board.loading
+                    ? '교사 명단을 불러오는 중…'
+                    : '보여 줄 교사 명단이 없어요. 교사 계정을 승인하고 담당 반을 배정해 주세요.'}
+                </Text>
+              </View>
+            ) : null}
+
             {day.teachers.map((row) => (
               <View key={row.teacher.id} style={[s.teacherRow, { minHeight: rowHeight }]}>
                 <View style={s.teacherCell}>
@@ -158,6 +170,12 @@ export default function BoardTeachersScreen() {
               </View>
               <Text style={s.sideSub}>등록 즉시 이 보드와 학생 앱 시간표에 반영돼요.</Text>
 
+              {day.changes.length === 0 ? (
+                <Text style={s.changeEmpty}>
+                  {board.loading ? '오늘 변경을 불러오는 중…' : '오늘 등록된 변경이 없어요.'}
+                </Text>
+              ) : null}
+
               {day.changes.map((change) => (
                 <View key={change.id} style={s.changeRow}>
                   <View style={s.changeTime}>
@@ -194,7 +212,17 @@ export default function BoardTeachersScreen() {
                   {day.classes.length}개 반 · 교사 {day.teachers.length}명 · 1~7교시
                 </Text>
               </View>
-              <BoardFooterNote />
+              <View style={s.statusRow}>
+                <Ionicons
+                  name={board.live ? 'flash-outline' : 'cloud-offline-outline'}
+                  size={16}
+                  color={board.live ? c.blue : c.secondaryText}
+                />
+                <Text style={s.statusText}>
+                  {board.live ? '실시간 · Supabase 반·교사·오늘 변경' : '미리보기 · 교사 로그인 후 실시간'}
+                </Text>
+              </View>
+              <BoardFooterNote live={board.live} note={board.error ? `오류: ${board.error}` : board.note} />
             </Card>
           </View>
         </View>
@@ -338,6 +366,7 @@ function createStyles(c: Palette) {
     sideHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
     sideTitle: { ...typography.headline, color: c.text },
     sideSub: { ...typography.caption, color: c.secondaryText },
+    changeEmpty: { ...typography.footnote, color: c.secondaryText, paddingVertical: spacing.sm },
     changeRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -354,6 +383,8 @@ function createStyles(c: Palette) {
     changeReason: { ...typography.caption, color: c.secondaryText },
     sideDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.separator, marginVertical: spacing.xs },
     statusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+    emptyRow: { paddingVertical: spacing.s24, paddingHorizontal: spacing.md },
+    emptyText: { ...typography.subhead, color: c.secondaryText, textAlign: 'center' },
     statusText: { ...typography.footnote, color: c.secondaryText, flex: 1 },
   });
 }
