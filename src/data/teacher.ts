@@ -190,20 +190,25 @@ export type TeacherFormId =
   | 'timetable'
   | 'principalMessage';
 
-export type TeacherFormFieldKind = 'text' | 'multiline' | 'choice';
+export type TeacherFormFieldKind = 'text' | 'multiline' | 'choice' | 'multi';
 
 export interface TeacherFormField {
   key: string;
   label: string;
   placeholder: string;
   kind: TeacherFormFieldKind;
-  /** kind가 'choice'일 때 고르는 값 */
+  /** kind가 'choice'·'multi'일 때 고르는 값 */
   choices?: string[];
   helper?: string;
   /** 비워 두어도 등록되는 칸 (예: 가정통신문 공식 홈 원문 링크) */
   optional?: boolean;
   /** 키보드 종류 — 주소 칸은 'url'로 띄운다 */
   keyboardType?: 'url';
+  /**
+   * 'multi' 칸의 '전체' 선택지 — 고르면 다른 선택을 모두 지운다.
+   * 값은 쉼표로 이어 저장한다 (예: '1학년,2학년' · '전체 학년').
+   */
+  allChoice?: string;
 }
 
 export interface TeacherFormDef {
@@ -241,6 +246,16 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         choices: ['학교 전체', '2학년 1반', '2학년 3반'],
         helper: '교장·교감은 학교 전체, 담임·교과는 담당 반까지 등록할 수 있어요.',
       },
+      {
+        key: 'targetGrades',
+        label: '대상 학년',
+        placeholder: '대상 학년을 골라 주세요',
+        kind: 'multi',
+        choices: ['전체 학년', '1학년', '2학년', '3학년'],
+        allChoice: '전체 학년',
+        optional: true,
+        helper: '여러 학년을 함께 고를 수 있어요. 아무것도 고르지 않으면 전 학년 대상이에요. (notices.target_grades)',
+      },
       { key: 'title', label: '제목', placeholder: '예: 12월 학급 활동 안내', kind: 'text' },
       {
         key: 'body',
@@ -249,10 +264,27 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         kind: 'multiline',
       },
       {
+        key: 'applyDeadline',
+        label: '신청 마감일 (선택)',
+        placeholder: '예: 2026-12-15 또는 12월 15일',
+        kind: 'text',
+        optional: true,
+        helper: '프로그램·공모전처럼 신청을 받는 공지에 넣으면 학생 화면에 D-day 배지가 붙어요. (notices.apply_deadline)',
+      },
+      {
+        key: 'applyMethod',
+        label: '신청 방법 (선택)',
+        placeholder: '예: 학교 홈페이지에서 신청',
+        kind: 'text',
+        optional: true,
+        helper: '신청·제출 방법 한 줄 (최대 120자). (notices.apply_method)',
+      },
+      {
         key: 'attachment',
         label: '첨부',
         placeholder: 'PDF · HWP 파일 (연결 후 사용)',
         kind: 'text',
+        optional: true,
         helper: '첨부 파일은 Supabase Storage 연결 후 올릴 수 있어요.',
       },
     ],
@@ -266,11 +298,14 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
     saveLabel: '가정통신문 등록 미리보기',
     fields: [
       {
-        key: 'target',
+        key: 'targetGrades',
         label: '대상 학년',
         placeholder: '대상 학년을 골라 주세요',
-        kind: 'choice',
+        kind: 'multi',
         choices: ['전체 학년', '1학년', '2학년', '3학년'],
+        allChoice: '전체 학년',
+        optional: true,
+        helper: '여러 학년이 함께 받는 통신문은 1·2학년처럼 고르세요. 아무것도 고르지 않으면 전 학년이에요. (newsletters.target_grades)',
       },
       { key: 'title', label: '제목', placeholder: '예: 겨울방학 생활 안내', kind: 'text' },
       {
@@ -279,7 +314,23 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         placeholder: '가정통신문 본문을 입력해 주세요.',
         kind: 'multiline',
       },
-      { key: 'due', label: '회신 기한', placeholder: '예: 12월 12일 (금)', kind: 'text' },
+      {
+        key: 'requiresResponse',
+        label: '회신 필요 여부',
+        placeholder: '회신이 필요하면 골라 주세요',
+        kind: 'choice',
+        choices: ['회신 없음', '동의', '제출'],
+        optional: true,
+        helper: '동의서·제출 서류가 있으면 골라 주세요. 고르지 않으면 회신 없는 안내문이에요. 학생 화면에 동의/제출 체크가 생겨요. (newsletters.requires_response · response_kind)',
+      },
+      {
+        key: 'responseDeadline',
+        label: '회신 마감일',
+        placeholder: '예: 2026-12-12 또는 12월 12일',
+        kind: 'text',
+        optional: true,
+        helper: '동의·제출을 고른 경우에만 쓰여요. 비워 두면 기한 없이 안내만 해요. (newsletters.response_deadline)',
+      },
       {
         key: 'sourceUrl',
         label: '공식 홈 원문·인쇄 링크 (선택)',

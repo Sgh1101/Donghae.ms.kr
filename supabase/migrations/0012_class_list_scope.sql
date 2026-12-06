@@ -1,4 +1,9 @@
--- 동해온 — 0011 반 목록·소속 신청 범위
+-- 동해온 — 0012 반 목록·소속 신청 범위
+-- (PR #37에서 처음 쓴 번호는 0011이었으나, `0010_newsletter_teacher_select.sql` 머지 뒤
+--  번호를 하나씩 밀어 0012로 옮겼다. 적용 순서는 0010 · 0011 다음이다.)
+--
+-- 2026-12-06 실DB 적용 중 `school_id` 모호성(42702)으로 실패해 `memberships.school_id`로
+-- 컬럼을 명시했다. (profiles·classes에도 school_id가 있어 별칭 없이는 어느 표인지 알 수 없음)
 --
 -- classes_select의 세 번째 조건(profiles 행이 있으면 모든 반)은
 -- 승인 전 계정과 다른 학교 계정도 반 UUID를 읽게 했다.
@@ -42,7 +47,7 @@ create policy memberships_insert_self on public.memberships
         and p.role = 'student'
         and p.school_id is not null
         and c.school_id = p.school_id
-        and school_id = p.school_id
+        and memberships.school_id = p.school_id
         and (
           (p.requested_class_id is not null and c.id = p.requested_class_id)
           or (

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../components/Card';
 import GradientBackdrop from '../components/GradientBackdrop';
 import LiveApprovalPanels from '../components/LiveApprovalPanels';
+import NewsletterStatusCard from '../components/NewsletterStatusCard';
 import Pill from '../components/Pill';
 import TeacherAssignmentPanel from '../components/TeacherAssignmentPanel';
 import TeacherAuthGate from '../components/TeacherAuthGate';
@@ -551,6 +552,7 @@ function HomePanel({
               직급을 바꾸면 이 대시보드와 모바일 화면의 메뉴·승인 권한이 함께 바뀝니다. 실제 권한은 서버(RLS)가 강제합니다.
             </Text>
           </View>
+          {caps.approveStudents || caps.viewAllClasses ? <NewsletterStatusCard /> : null}
         </View>
       </View>
     </View>

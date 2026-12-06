@@ -13,7 +13,7 @@
 import type { ChatMessage, ClassChatNotice } from '../types';
 import { chatMessages, classChatMemberCount, classChatNotice } from './sample';
 
-export type ChatRoomKind = 'class' | 'teachers' | 'leadership' | 'club' | 'direct';
+export type ChatRoomKind = 'class' | 'teachers' | 'leadership' | 'club' | 'custom' | 'direct';
 
 export interface DirectTeacher {
   id: string;
@@ -37,6 +37,8 @@ export interface ChatRoom {
   messages: ChatMessage[];
   /** 1:1 방이면 상대 선생님 */
   teacher?: DirectTeacher;
+  /** true면 이 방의 대화를 서버(chat_rooms·messages.room_id)에서 읽고 쓴다 */
+  serverBacked?: boolean;
 }
 
 /** 선생님 1:1 개인톡을 열 수 있는 선생님 (가상) */

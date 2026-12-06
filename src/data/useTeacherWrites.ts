@@ -43,10 +43,28 @@ function parsePeriod(value: string): number | null {
   return period >= 1 && period <= 12 ? period : null;
 }
 
-function parseGrade(value: string): number | null {
-  if (value.includes('전체')) return null;
-  const match = /([1-3])\s*학년/.exec(value);
-  return match ? Number(match[1]) : null;
+/** '1학년,2학년' · '전체 학년' → [1,2] · null(전 학년) */
+function parseGrades(value?: string): number[] | null {
+  if (!value || value.includes('전체')) return null;
+  const grades = value
+    .split(',')
+    .map((part) => /([1-3])\s*학년/.exec(part)?.[1])
+    .filter((grade): grade is string => Boolean(grade))
+    .map(Number);
+  const unique = Array.from(new Set(grades)).sort((a, b) => a - b);
+  return unique.length > 0 ? unique : null;
+}
+
+function parseIsoDate(value: string | undefined): string | null {
+  if (!value?.trim()) return null;
+  const date = parseDateInput(value);
+  if (!date) throw formError('날짜는 2026-12-15 또는 12월 15일 형식으로 입력해 주세요.');
+  return date;
+}
+
+/** 입력 검증 오류 — 서버 오류 문구로 감싸지 않고 폼에 그대로 보여 준다. */
+function formError(message: string): Error {
+  return Object.assign(new Error(message), { formValidation: true });
 }
 
 function splitSubjectRoom(value: string): { subject: string; room: string | null } {
@@ -141,35 +159,54 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               throw new Error('학교 전체 공지는 교장·교감만 등록할 수 있어요.');
             }
             const cls = isSchoolWide ? null : pickClass(classes, target);
-            if (!isSchoolWide && !cls) throw new Error('담당 반을 찾지 못했어요.');
+            if (!isSchoolWide && !cls) throw formError('담당 반을 찾지 못했어요.');
+            const targetGrades = parseGrades(values.targetGrades);
+            const applyDeadline = parseIsoDate(values.applyDeadline);
+            const applyMethod = values.applyMethod?.trim() || null;
+            if (applyMethod && applyMethod.length > 120) {
+              throw formError('신청 방법은 120자 이내로 입력해 주세요.');
+            }
             await createNotice({
               schoolId: profile.school_id,
               classId: cls?.id ?? null,
               title: values.title,
               body: values.body,
               authorId: auth.userId,
+              targetGrades,
+              applyDeadline,
+              applyMethod,
             });
             return;
           }
           case 'newsletter': {
-            const targetGrade = parseGrade(values.target);
-            const body = values.due ? `${values.body}\n\n회신 기한: ${values.due}` : values.body;
+            const targetGrades = parseGrades(values.targetGrades);
+            const targetGrade = targetGrades?.length === 1 ? targetGrades[0] : null;
+            const responseChoice = values.requiresResponse ?? '회신 없음';
+            const requiresResponse = responseChoice === '동의' || responseChoice === '제출';
+            const responseDeadline = requiresResponse ? parseIsoDate(values.responseDeadline) : null;
+            if (requiresResponse && !responseDeadline) {
+              throw formError('동의·제출을 고른 경우 회신 마감일을 입력해 주세요.');
+            }
             await createNewsletter({
               schoolId: profile.school_id,
               targetGrade,
               title: values.title,
-              body,
+              body: values.body,
               sourceUrl: newsletterSourceUrl,
               authorId: auth.userId,
+              targetGrades,
+              requiresResponse,
+              responseKind: requiresResponse ? (responseChoice as '동의' | '제출') : null,
+              responseDeadline,
             });
             return;
           }
           case 'assessment': {
             const classes = await loadClasses();
             const cls = pickClass(classes, values.class);
-            if (!cls) throw new Error('담당 반을 찾지 못했어요.');
+            if (!cls) throw formError('담당 반을 찾지 못했어요.');
             const dueDate = parseDateInput(values.due);
-            if (!dueDate) throw new Error('마감일은 2026-12-15 또는 12월 15일 형식으로 입력해 주세요.');
+            if (!dueDate) throw formError('마감일은 2026-12-15 또는 12월 15일 형식으로 입력해 주세요.');
             await createAssessment({
               classId: cls.id,
               subject: values.subject,
@@ -183,7 +220,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
           case 'exam': {
             const classes = await loadClasses();
             const cls = pickClass(classes);
-            if (!cls) throw new Error('담당 반을 찾지 못했어요.');
+            if (!cls) throw formError('담당 반을 찾지 못했어요.');
             const scope = values.note ? `${values.range} (${values.note})` : values.range;
             await createExamScope({
               classId: cls.id,
@@ -197,11 +234,11 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
           case 'timetable': {
             const classes = await loadClasses();
             const cls = pickClass(classes);
-            if (!cls) throw new Error('담당 반을 찾지 못했어요.');
+            if (!cls) throw formError('담당 반을 찾지 못했어요.');
             const date = parseDateInput(values.date);
-            if (!date) throw new Error('날짜는 2026-12-08 형식으로 입력해 주세요.');
+            if (!date) throw formError('날짜는 2026-12-08 형식으로 입력해 주세요.');
             const period = parsePeriod(values.period);
-            if (!period) throw new Error('교시를 골라 주세요.');
+            if (!period) throw formError('교시를 골라 주세요.');
             const { subject, room } = splitSubjectRoom(values.subject);
             await insertTimetableOverride({
               classId: cls.id,
@@ -228,9 +265,10 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
             return;
           }
           default:
-            throw new Error('알 수 없는 폼이에요.');
+            throw formError('알 수 없는 폼이에요.');
         }
       } catch (error) {
+        if ((error as { formValidation?: boolean } | null)?.formValidation) throw error;
         if (error instanceof Error && !error.message.includes('fetch') && error.message.includes('등록')) {
           throw error;
         }
