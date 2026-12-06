@@ -1,11 +1,11 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-07 · 그록(`0017` NEIS 서버 동기화·EAS 설정 검증. 실DB 미적용·함수 미배포·eas 로그인 안 함. 학부모·첨부는 PR #45의 `0014`~`0016`)**
+> 마지막 갱신: **2026-12-07 · 치즈(`0013`~`0020` 실DB 적용·E2E 스모크. service_role GRANT `0018`, 제출물 교차 열람 `0019`, 학부모 반 톡 `0020` 수정. NEIS 함수 미배포·키 미신청, eas 로그인 안 함)**
 
 > 📘 **새로 합류하는 개발자·에이전트는 [`docs/HANDOFF.md`](./docs/HANDOFF.md)를 먼저 읽으세요** — 화면 3종·DB `0001`~`0012`(실DB)와 `0013`~`0016`(저장소만)·권한·폴백 규칙·임시 패키지 ID 변경 지침·남은 일이 한 문서에 정리되어 있습니다. 사람이 할 일은 [`docs/LAUNCH.md`](./docs/LAUNCH.md).
 
-**현재 단계: Phase 3-C — Supabase 실DB(`0001`~`0012`) 위에서 학생·학부모·교사 화면, 반 톡·다중 단톡방·1:1 개인톡·근무시간, 교사 등록 폼(실제 반·첨부 고르기), 가정통신문 회신, 공지 Q&A(학생 작성·교사 답변), 학부모 승인·자녀 연결, 신고함, 나이스 서버 동기화, 개인정보처리방침까지 코드로 연결. `0013`~`0017`은 저장소에만 있다.**
+**현재 단계: Phase 3-D — Supabase 실DB(`0001`~`0020`) 위에서 학생·학부모·교사 화면, 반 톡·다중 단톡방·1:1 개인톡·근무시간, 교사 등록 폼(실제 반·첨부 고르기), 가정통신문 회신, 공지 Q&A(학생 작성·교사 답변), 학부모 승인·자녀 연결, 신고함, 나이스 서버 동기화, 개인정보처리방침까지 코드로 연결. `0013`~`0020`은 실DB에 적용했고, 프로덕션 E2E(테스트 계정 5개·3-9 빈 반)까지 확인했다. 테스트 데이터는 정리했다.**
 **다음 단계: 사람이 [`docs/LAUNCH.md`](./docs/LAUNCH.md) 순서대로 SQL을 적용 → 이메일 확인·개인정보 보호책임자 확인. NEIS 키 신청·Play 제출·EAS 로그인·Vercel 재배포는 아직 하지 않는다. 푸시는 FCM 전이라 앱 안 신고함으로 대체.**
 
 ## 위험 · 수정 기록
@@ -45,6 +45,10 @@
 | 2026-12-07 | 동기화 쓰기 도중 실패하면 그 기간의 급식·나이스 일정이 비워진 채로 남을 수 있다 | 코드만 | 나이스 응답을 모두 받은 뒤에 지우고 넣는다. 넣기 직전에 실패하면 이전 행이 남고, 넣은 직후 실패하면 그 구간이 비다. 수동 학사일정(`source=manual`)은 지우지 않는다. **실DB 미적용** |
 | 2026-12-07 | EAS `projectId` 없이 AAB를 만든 것처럼 보이면 안 된다 | 배포 전 | `eas.json` preview=apk, production=app-bundle, `requireCommit`. `node scripts/verify-eas-config.mjs`만 실행. eas login·build는 하지 않음 |
 | 2026-12-07 | `neis-sync`는 service_role로 쓰는데 `0017` 표에 service_role DML 권한이 없어 첫 조회부터 `42501`(`permission denied for table neis_meals`) | 닫힘 | `0018_service_role_neis_grants.sql`. 이 프로젝트 마이그레이션은 `postgres` 역할로 실행돼 public 새 표에 service_role DML이 자동으로 붙지 않는다(기본 권한 `Dxtm`만). 함수가 쓰는 schools·classes select, school_events·neis_* DML만 연다. 실DB 적용 후 `set role service_role`로 select·insert·upsert·delete 확인 |
+| 2026-12-07 | 같은 반 학생 A가 B의 제출물(상태·메모·제출 시각)을 읽을 수 있다(0001 `submissions_select`가 `can_read_class`) | 닫힘 | `0019_submissions_private_select.sql`. 학생은 자기 행만, 담임·교과·교장·교감은 그 반 전체. 실DB 적용 후 A 토큰으로 B 행 0건·B 대리 수정 0행, 담임 2건 확인 |
+| 2026-12-07 | 학부모 계정이 반 톡을 읽고 글을 쓸 수 있다(앱 학부모 화면에는 반 톡이 없음) | 닫힘 | `0020_class_chat_members_only.sql`. `is_class_chat_member`(학생·담임·교과·교장·교감)로 읽기·쓰기 제한. 학부모 조회 0행·작성 403, 학생·담임 작성 201 확인 |
+| 2026-12-07 | 실제 서버 공지 상세에도 "화면 확인용 더미 공지입니다" 안내가 붙는다 | 배포 전 | `NoticeDetailScreen`이 `useContent().source`를 보고 서버 공지는 "학교에서 등록한 공지"로 표시. `tsc`·web/android export 통과, PR 머지·재배포 전 |
+| 2026-12-07 | 같은 반이면 역할을 가리지 않아 학생이 친구의 학부모 프로필을 읽고 1:1 개인톡을 보낼 수 있다(`shares_approved_class`) | 열림 | 앱 화면은 담임·이미 대화한 상대만 노출해 화면에서는 드러나지 않는다. 학부모에게 1:1을 열지 여부는 제품 결정이라 정책은 그대로 두고 `docs/FEEDBACK.md`에 기록 |
 
 ## 그록 CLI 다음 작업 추천 (고난도·후속 과제)
 
