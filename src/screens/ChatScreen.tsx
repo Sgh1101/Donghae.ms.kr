@@ -24,6 +24,9 @@ import {
   schoolProfile,
 } from '../data/sample';
 import { useKeyboardVisible } from '../utils/useKeyboardVisible';
+import { useClassChat } from '../data/useClassChat';
+import { useAuth } from '../state/AuthProvider';
+import { describeSupabaseError } from '../lib/supabase';
 import {
   glassMetrics,
   radius,
@@ -109,8 +112,20 @@ export default function ChatScreen() {
   const insets = useSafeAreaInsets();
   const keyboardVisible = useKeyboardVisible();
   const styles = useMemo(() => createStyles(c), [c]);
+  const auth = useAuth();
+  const chat = useClassChat();
 
-  const [messages, setMessages] = useState<ChatMessage[]>(sampleChatMessages);
+  /** 서버에 연결되지 않았을 때 쓰는 미리보기 대화 */
+  const [previewMessages, setPreviewMessages] = useState<ChatMessage[]>(sampleChatMessages);
+  const messages = chat.enabled ? chat.messages : previewMessages;
+  // 화면 코드는 하나로 유지하고, 서버/미리보기 중 어느 저장소에 쓸지만 바꾼다.
+  const setMessages = useCallback<React.Dispatch<React.SetStateAction<ChatMessage[]>>>(
+    (updater) => {
+      if (chat.enabled) chat.setMessages(updater);
+      else setPreviewMessages(updater);
+    },
+    [chat.enabled, chat.setMessages],
+  );
   const [draft, setDraft] = useState('');
   const [noticeExpanded, setNoticeExpanded] = useState(false);
   const [adminMode, setAdminMode] = useState(false);
@@ -142,6 +157,11 @@ export default function ChatScreen() {
     statusTimer.current = setTimeout(() => setStatus(null), 6000);
   }, []);
 
+  // 서버 오류(권한·네트워크)는 대화 위 안내 문구로 보여 준다.
+  useEffect(() => {
+    if (chat.error) showStatus(chat.error);
+  }, [chat.error, showStatus]);
+
   const trimmedQuery = query.trim();
 
   const visibleMessages = useMemo(
@@ -159,20 +179,25 @@ export default function ChatScreen() {
   const handleSend = () => {
     const text = draft.trim();
     if (!text) return;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `local-${Date.now()}`,
-        authorId: 'u-me',
-        authorName: '나',
-        role: 'student',
-        text,
-        createdAt: nowHHMM(),
-        isMine: true,
-        // 방금 보낸 메시지는 나를 뺀 인원이 아직 읽지 않았다
-        unread: Math.max(classChatMemberCount - 1, 1),
-      },
-    ]);
+    if (chat.enabled) {
+      // 서버 모드: 보낸 즉시 말풍선을 그리고, 저장 실패하면 훅이 되돌린다.
+      void chat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
+    } else {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `local-${Date.now()}`,
+          authorId: 'u-me',
+          authorName: '나',
+          role: 'student',
+          text,
+          createdAt: nowHHMM(),
+          isMine: true,
+          // 방금 보낸 메시지는 나를 뺀 인원이 아직 읽지 않았다
+          unread: Math.max(classChatMemberCount - 1, 1),
+        },
+      ]);
+    }
     setDraft('');
     setQuery('');
     // 보낸 메시지가 목록에 그려진 다음 맨 아래로 이동
@@ -220,6 +245,17 @@ export default function ChatScreen() {
     const target = menuTarget;
     if (!target) return;
     closeMenu();
+    if (chat.enabled) {
+      void chat
+        .report(target.id, reason)
+        .then(() =>
+          showStatus(
+            `${withHonorific(target.authorName)}의 메시지를 '${reason}' 사유로 신고했어요. 운영자가 24시간 안에 검토합니다.`,
+          ),
+        )
+        .catch((error) => showStatus(describeSupabaseError(error)));
+      return;
+    }
     showStatus(
       `${withHonorific(target.authorName)}의 메시지를 '${reason}' 사유로 신고했어요. 데모에서는 이 기기에만 기록되고 운영자에게 전달되지 않습니다.`,
     );
@@ -230,6 +266,13 @@ export default function ChatScreen() {
     if (!target) return;
     closeMenu();
     setBlockedAuthors((prev) => (prev.includes(target.authorId) ? prev : [...prev, target.authorId]));
+    if (chat.enabled) {
+      void chat
+        .block(target.authorId)
+        .then(() => showStatus(`${withHonorific(target.authorName)}을 차단했어요. 서버에 저장되어 다음에도 보이지 않습니다.`))
+        .catch((error) => showStatus(describeSupabaseError(error)));
+      return;
+    }
     showStatus(`${withHonorific(target.authorName)}을 차단했어요. 이 사용자의 메시지는 더 이상 보이지 않습니다.`);
   };
 
@@ -237,6 +280,13 @@ export default function ChatScreen() {
     const target = menuTarget;
     if (!target) return;
     closeMenu();
+    if (chat.enabled) {
+      void chat
+        .remove(target.id)
+        .then(() => showStatus('메시지를 삭제했어요. (관리자 모드)'))
+        .catch((error) => showStatus(describeSupabaseError(error)));
+      return;
+    }
     setMessages((prev) => prev.filter((message) => message.id !== target.id));
     showStatus('메시지를 삭제했어요. (관리자 모드)');
   };
@@ -428,7 +478,7 @@ export default function ChatScreen() {
               반 톡
             </Text>
             <Text style={styles.subtitle}>
-              {schoolProfile.classLabel} · {classChatMemberCount}명
+              {chat.enabled ? `${auth.classLabel ?? '내 반'} · 실시간 연결` : `${schoolProfile.classLabel} · ${classChatMemberCount}명`}
             </Text>
           </View>
           <View style={styles.headerActions}>

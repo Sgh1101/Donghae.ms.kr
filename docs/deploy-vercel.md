@@ -13,7 +13,8 @@
 | ⑤ | **현관·복도 TV 보드** | 현관·복도 (로그인 없이 표시) | `donghaeon-teacher` (같은 배포) | `/board/classes` | 1440×900 (1920×1080까지 스크롤 없음) |
 
 - ②와 ③은 **같은 배포**의 두 라우트다. `/admin`은 좁은 폭에서 자동으로 **모바일 관리자 모드 1단**으로 접힌다.
-- ④⑤는 **현재 미리보기 데이터**(`src/data/boards.ts`)로 그린다. Supabase Realtime·NEIS 연결 후 같은 화면에 서버 값이 들어간다. 주말에는 다음 수업일(월요일) 시간표를 안내 배지와 함께 보여 준다.
+- ④⑤는 **현재 미리보기 데이터**(`src/data/boards.ts`)로 그린다. 보드의 Supabase 연결은 후속이다. 주말에는 다음 수업일(월요일) 시간표를 안내 배지와 함께 보여 준다.
+- ①~③은 Supabase Auth·DB·Realtime에 연결됐다. 로그인 전·환경변수 없음이면 각 화면이 샘플(미리보기)로 동작하고 `ConnectionBadge`/`PreviewBanner`가 그 상태를 밝힌다.
 - `/admin` 사이드바의 **TV 보드 바로가기**가 ④⑤로 연결된다.
 - 로그인은 Supabase Auth 하나. 어느 배포로 들어와도 **RLS가 직급별 권한을 서버에서 강제**한다
   (`supabase/migrations/0001_initial_schema.sql`).
@@ -46,9 +47,29 @@ Node.js Version  : 22.x
 ```
 EXPO_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
 EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon public key>
+# 선택 — 학번 이메일 규칙·화면 표시용
+EXPO_PUBLIC_SCHOOL_CODE=donghae
+EXPO_PUBLIC_SCHOOL_NAME=동해중학교
+# 선택 — 학교 UUID를 미리 알 때만 (비우면 register_student RPC가 학교 코드로 찾음)
+EXPO_PUBLIC_SCHOOL_ID=
 ```
 
 > `anon` 키는 공개되어도 되는 키다(RLS가 막는다). **`service_role` 키는 절대 웹에 넣지 않는다.**
+
+## Supabase 준비 (배포 전에 한 번)
+
+1. SQL Editor에서 마이그레이션을 **순서대로** 실행: `0001_initial_schema.sql` → `0002_timetable_manager_role.sql` → `0003_auth_bootstrap_and_approvals.sql`
+2. `supabase/seed_donghae.sql` 실행 — 동해중학교와 2026-2학기 1~3학년 1~10반을 만든다. **없으면 학생 가입 RPC가 반을 찾지 못한다.**
+3. Authentication → Providers → Email: 학생이 학번만으로 가입하게 하려면 **Confirm email을 끈다**. 켜 둘 경우 학생은 실제 이메일을 입력해야 하고(학번 내부 이메일 `@donghaeon.local`로는 확인 메일을 받을 수 없음), 앱 가입 화면이 그렇게 안내한다.
+4. 첫 교장 계정: Supabase Auth에서 사용자 생성 후 SQL로 프로필을 만든다.
+   ```sql
+   update public.profiles set role = 'principal', status = 'approved', approved_at = now()
+   where id = '<auth user uuid>';
+   ```
+   (해당 auth 사용자로 한 번 로그인하면 `profiles`가 없으므로, 먼저 `/admin`에서 ‘교사 가입’으로 pending 프로필을 만든 뒤 위 SQL로 승격해도 된다.)
+5. 교사 승인 후 **담당 반·과목(memberships) 지정**은 아직 UI가 없다 — `memberships`에 행을 추가한다.
+
+> 클라이언트는 이 준비가 안 되어 있어도 미리보기로 안전하게 동작한다. 준비가 끝나면 Vercel을 재배포하면 로그인·저장·Realtime이 켜진다.
 
 `vercel.json`이 SPA 딥링크(`/teacher`, `/admin`, `/board/teachers`, `/board/classes`, `/notice/:id`)를 `index.html`로 되돌린다.
 

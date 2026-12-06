@@ -1,0 +1,198 @@
+/**
+ * 교사 작성 폼 → Supabase 저장
+ *
+ * `TeacherKit`의 `FormPreview`는 화면 코드를 그대로 두고 `onSubmit`만 받는다.
+ * 직급·담당 반 검사는 서버 RLS가 최종 판정하고, 여기서는 입력을 서버 컬럼으로 옮긴다.
+ */
+
+import { useCallback, useRef } from 'react';
+
+import {
+  classLabel as toClassLabel,
+  createAssessment,
+  createExamScope,
+  createNewsletter,
+  createNotice,
+  createPrincipalMessage,
+  fetchVisibleClasses,
+  insertTimetableOverride,
+  type ClassRow,
+} from './supabaseRepo';
+import type { TeacherFormId } from './teacher';
+import { describeSupabaseError } from '../lib/supabase';
+import { useAuth } from '../state/AuthProvider';
+
+function parseDateInput(value: string): string | null {
+  const iso = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(value);
+  if (iso) {
+    return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`;
+  }
+  const korean = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(value);
+  if (korean) {
+    const year = new Date().getFullYear();
+    return `${year}-${korean[1].padStart(2, '0')}-${korean[2].padStart(2, '0')}`;
+  }
+  return null;
+}
+
+function parsePeriod(value: string): number | null {
+  const match = /(\d{1,2})/.exec(value);
+  if (!match) return null;
+  const period = Number(match[1]);
+  return period >= 1 && period <= 12 ? period : null;
+}
+
+function parseGrade(value: string): number | null {
+  if (value.includes('전체')) return null;
+  const match = /([1-3])\s*학년/.exec(value);
+  return match ? Number(match[1]) : null;
+}
+
+function splitSubjectRoom(value: string): { subject: string; room: string | null } {
+  const parts = value.split(/[·,]/).map((part) => part.trim()).filter(Boolean);
+  return { subject: parts[0] ?? value.trim(), room: parts[1] ?? null };
+}
+
+export type TeacherFormSubmitter = (formId: TeacherFormId, values: Record<string, string>) => Promise<void>;
+
+export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boolean } {
+  const auth = useAuth();
+  const classesRef = useRef<ClassRow[] | null>(null);
+  const enabled = auth.serverMode && auth.status === 'approved';
+
+  const loadClasses = useCallback(async (): Promise<ClassRow[]> => {
+    if (classesRef.current) return classesRef.current;
+    const rows = await fetchVisibleClasses();
+    classesRef.current = rows;
+    return rows;
+  }, []);
+
+  const pickClass = useCallback(
+    (classes: ClassRow[], label?: string): ClassRow | null => {
+      if (label) {
+        const matched = classes.find(
+          (row) => toClassLabel(row) === label || `${row.class_no}반` === label || `${row.grade}학년 ${row.class_no}반` === label,
+        );
+        if (matched) return matched;
+      }
+      return classes[0] ?? null;
+    },
+    [],
+  );
+
+  const submit = useCallback<TeacherFormSubmitter>(
+    async (formId, values) => {
+      const profile = auth.profile;
+      if (!profile?.school_id) throw new Error('학교 소속 정보가 없어 등록할 수 없어요.');
+      if (!auth.userId) throw new Error('로그인 정보가 없어요.');
+
+      try {
+        switch (formId) {
+          case 'notice': {
+            const classes = await loadClasses();
+            const target = values.target;
+            const isSchoolWide = target === '학교 전체';
+            if (isSchoolWide && !['principal', 'vice_principal'].includes(profile.role)) {
+              throw new Error('학교 전체 공지는 교장·교감만 등록할 수 있어요.');
+            }
+            const cls = isSchoolWide ? null : pickClass(classes, target);
+            if (!isSchoolWide && !cls) throw new Error('담당 반을 찾지 못했어요.');
+            await createNotice({
+              schoolId: profile.school_id,
+              classId: cls?.id ?? null,
+              title: values.title,
+              body: values.body,
+              authorId: auth.userId,
+            });
+            return;
+          }
+          case 'newsletter': {
+            const targetGrade = parseGrade(values.target);
+            const body = values.due ? `${values.body}\n\n회신 기한: ${values.due}` : values.body;
+            await createNewsletter({
+              schoolId: profile.school_id,
+              targetGrade,
+              title: values.title,
+              body,
+              authorId: auth.userId,
+            });
+            return;
+          }
+          case 'assessment': {
+            const classes = await loadClasses();
+            const cls = pickClass(classes, values.class);
+            if (!cls) throw new Error('담당 반을 찾지 못했어요.');
+            const dueDate = parseDateInput(values.due);
+            if (!dueDate) throw new Error('마감일은 2026-12-15 또는 12월 15일 형식으로 입력해 주세요.');
+            await createAssessment({
+              classId: cls.id,
+              subject: values.subject,
+              title: values.title,
+              description: values.guide,
+              dueDate,
+              authorId: auth.userId,
+            });
+            return;
+          }
+          case 'exam': {
+            const classes = await loadClasses();
+            const cls = pickClass(classes);
+            if (!cls) throw new Error('담당 반을 찾지 못했어요.');
+            const scope = values.note ? `${values.range} (${values.note})` : values.range;
+            await createExamScope({
+              classId: cls.id,
+              examName: values.exam,
+              subject: values.subject,
+              scope,
+              authorId: auth.userId,
+            });
+            return;
+          }
+          case 'timetable': {
+            const classes = await loadClasses();
+            const cls = pickClass(classes);
+            if (!cls) throw new Error('담당 반을 찾지 못했어요.');
+            const date = parseDateInput(values.date);
+            if (!date) throw new Error('날짜는 2026-12-08 형식으로 입력해 주세요.');
+            const period = parsePeriod(values.period);
+            if (!period) throw new Error('교시를 골라 주세요.');
+            const { subject, room } = splitSubjectRoom(values.subject);
+            await insertTimetableOverride({
+              classId: cls.id,
+              date,
+              period,
+              kind: values.kind as '보강' | '결강' | '단축' | '특별실',
+              subject: values.kind === '결강' ? undefined : subject,
+              room: room ?? undefined,
+              reason: values.reason,
+              authorId: auth.userId,
+            });
+            return;
+          }
+          case 'principalMessage': {
+            if (!['principal', 'vice_principal'].includes(profile.role)) {
+              throw new Error('교장 선생님 말씀은 교장·교감만 등록할 수 있어요.');
+            }
+            await createPrincipalMessage({
+              schoolId: profile.school_id,
+              title: values.title,
+              body: values.body,
+              authorId: auth.userId,
+            });
+            return;
+          }
+          default:
+            throw new Error('알 수 없는 폼이에요.');
+        }
+      } catch (error) {
+        if (error instanceof Error && !error.message.includes('fetch') && error.message.includes('등록')) {
+          throw error;
+        }
+        throw new Error(describeSupabaseError(error));
+      }
+    },
+    [auth.profile, auth.userId, loadClasses, pickClass],
+  );
+
+  return { submit, enabled };
+}
