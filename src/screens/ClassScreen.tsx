@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Card from '../components/Card';
 import CheckRow from '../components/CheckRow';
@@ -14,6 +15,8 @@ import SectionHeader from '../components/SectionHeader';
 import { schoolProfile } from '../data/sample';
 import { useChecklist } from '../data/useChecklist';
 import { useQaStore } from '../data/QaContext';
+import { REPORT_REASONS, type ReportReason } from '../data/supabaseRepo';
+import { describeSupabaseError } from '../lib/supabase';
 import { useAuth } from '../state/AuthProvider';
 import { useContent } from '../state/ContentProvider';
 import type { ClassNavigationProp } from '../navigation/types';
@@ -30,8 +33,20 @@ export default function ClassScreen() {
   const navigation = useNavigation<ClassNavigationProp>();
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
+  const insets = useSafeAreaInsets();
   const [blockedIds, setBlockedIds] = useState<Record<string, boolean>>({});
-  const { items: qaItems, deleteQuestion } = useQaStore();
+  const [reporting, setReporting] = useState<QaItem | null>(null);
+  const [qaNotice, setQaNotice] = useState('');
+  const {
+    items: qaItems,
+    loading: qaLoading,
+    error: qaError,
+    serverBacked,
+    missingTable,
+    deleteQuestion,
+    reportQuestion,
+    blockQuestionAuthor,
+  } = useQaStore();
   const auth = useAuth();
   const { assignments, examScopes, source, loading } = useContent();
   const checklist = useChecklist();
@@ -39,26 +54,60 @@ export default function ClassScreen() {
   const doneCount = checklist.doneCount;
 
   const visibleQa = qaItems.filter((item) => !blockedIds[item.id]);
+  const reportGoesToServer = serverBacked && !missingTable;
 
-  const handleReport = (item: QaItem) => {
-    Alert.alert(
-      '신고하기',
-      '데모 버전입니다. Phase 3에서 서버로 접수되며, 운영자는 신고된 글을 24시간 안에 검토합니다.',
-      [{ text: '확인', style: 'cancel' }],
-    );
-    void item;
+  const handleReport = (reason: ReportReason) => {
+    const target = reporting;
+    setReporting(null);
+    if (!target) return;
+    if (!reportGoesToServer) {
+      setQaNotice('미리보기에서는 신고가 이 기기에만 남고 운영자에게 전달되지 않습니다.');
+      return;
+    }
+    void reportQuestion(target.id, reason)
+      .then(() => setQaNotice(`'${reason}' 사유로 신고했어요. 운영자가 24시간 안에 검토합니다.`))
+      .catch((error: unknown) => setQaNotice(describeSupabaseError(error)));
   };
 
   const handleBlock = (item: QaItem) => {
-    setBlockedIds((prev) => ({ ...prev, [item.id]: true }));
+    if (!serverBacked) {
+      setBlockedIds((prev) => ({ ...prev, [item.id]: true }));
+      setQaNotice('이 글을 가렸어요. 미리보기에서는 이 기기에만 남습니다.');
+      return;
+    }
+    if (!item.authorId) {
+      setQaNotice('작성자를 찾지 못해 차단하지 못했어요.');
+      return;
+    }
+    void blockQuestionAuthor(item.authorId)
+      .then(() => setQaNotice('이 작성자를 차단했어요. 다음에도 그 글은 보이지 않습니다.'))
+      .catch((error: unknown) => setQaNotice(describeSupabaseError(error)));
   };
 
   const handleDeleteQuestion = (item: QaItem) => {
     Alert.alert('질문 삭제', '삭제한 질문은 되돌릴 수 없어요. 삭제할까요?', [
       { text: '취소', style: 'cancel' },
-      { text: '삭제', style: 'destructive', onPress: () => deleteQuestion(item.id) },
+      {
+        text: '삭제',
+        style: 'destructive',
+        onPress: () => {
+          void deleteQuestion(item.id).catch((error: unknown) => {
+            Alert.alert('삭제하지 못했어요', describeSupabaseError(error));
+          });
+        },
+      },
     ]);
   };
+
+  const emptyQaText = (() => {
+    if (qaLoading) return '질문을 불러오는 중…';
+    if (qaError) return qaError;
+    if (missingTable) return '질문 저장이 아직 서버에 적용되지 않았어요. 적용 후에 우리 반 질문이 보여요.';
+    if (qaItems.length > 0) return '차단한 작성자의 글만 남아 있어요.';
+    if (auth.serverMode && !auth.isApproved) return '승인되면 우리 반 질문을 볼 수 있어요.';
+    if (auth.serverMode && !auth.classId) return '소속 반이 정해지면 질문을 볼 수 있어요.';
+    return '아직 질문이 없어요. 질문하기를 눌러 남겨 주세요.';
+  })();
 
   return (
     <Screen title="우리 반" subtitle={`${auth.classLabel ?? schoolProfile.classLabel} · ${schoolProfile.homeroomTeacher}`}>
@@ -159,9 +208,10 @@ export default function ClassScreen() {
         actionLabel="질문하기"
         onPressAction={() => navigation.navigate('QuestionForm', {})}
       />
+      {qaNotice ? <Text style={styles.qaNotice}>{qaNotice}</Text> : null}
       {visibleQa.length === 0 ? (
         <Card>
-          <Text style={styles.emptyText}>차단한 작성자의 글만 남아 있어요.</Text>
+          <Text style={styles.emptyText}>{emptyQaText}</Text>
         </Card>
       ) : (
         visibleQa.map((item) => (
@@ -214,7 +264,7 @@ export default function ClassScreen() {
                 </>
               ) : null}
               <Pressable
-                onPress={() => handleReport(item)}
+                onPress={() => setReporting(item)}
                 accessibilityRole="button"
                 accessibilityLabel="이 글 신고하기"
                 hitSlop={touch.hitSlop}
@@ -237,6 +287,54 @@ export default function ClassScreen() {
           </Card>
         ))
       )}
+
+      <Modal
+        visible={reporting !== null}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setReporting(null)}
+      >
+        <Pressable
+          style={styles.overlay}
+          onPress={() => setReporting(null)}
+          accessibilityRole="button"
+          accessibilityLabel="신고 닫기"
+        >
+          <Pressable
+            style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}
+            onPress={() => undefined}
+          >
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>신고 사유 선택</Text>
+            <Text style={styles.sheetCaption}>
+              {reportGoesToServer
+                ? '신고는 운영자에게 전달되고, 24시간 안에 검토합니다.'
+                : '미리보기에서는 신고가 이 기기에만 남고 운영자에게 전달되지 않습니다.'}
+            </Text>
+            {REPORT_REASONS.map((reason) => (
+              <Pressable
+                key={reason}
+                onPress={() => handleReport(reason)}
+                accessibilityRole="button"
+                accessibilityLabel={`${reason}로 신고`}
+                style={({ pressed }) => [styles.sheetRow, pressed && styles.pressed]}
+              >
+                <Ionicons name="flag-outline" size={iconSize.footnote} color={c.blue} />
+                <Text style={styles.sheetRowText}>{reason}</Text>
+              </Pressable>
+            ))}
+            <Pressable
+              onPress={() => setReporting(null)}
+              accessibilityRole="button"
+              accessibilityLabel="취소"
+              style={({ pressed }) => [styles.sheetCancel, pressed && styles.pressed]}
+            >
+              <Text style={styles.sheetCancelText}>취소</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </Screen>
   );
 }
@@ -390,6 +488,68 @@ function createStyles(c: Palette) {
     pressed: {
       backgroundColor: c.cardPressed,
       borderRadius: radius.sm,
+    },
+    qaNotice: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginBottom: spacing.sm,
+    },
+    overlay: {
+      flex: 1,
+      justifyContent: 'flex-end',
+      backgroundColor: c.overlay,
+    },
+    sheet: {
+      backgroundColor: c.card,
+      borderTopWidth: 1,
+      borderColor: c.glassBorder,
+      borderTopLeftRadius: radius.xl,
+      borderTopRightRadius: radius.xl,
+      paddingHorizontal: spacing.lg,
+      paddingTop: spacing.sm,
+    },
+    sheetHandle: {
+      alignSelf: 'center',
+      width: 36,
+      height: 5,
+      borderRadius: 3,
+      backgroundColor: c.hairline,
+      marginBottom: spacing.sm,
+    },
+    sheetTitle: {
+      ...typography.headline,
+      color: c.text,
+      marginBottom: 2,
+    },
+    sheetCaption: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginBottom: spacing.xs,
+    },
+    sheetRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s12,
+      minHeight: touch.min,
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: c.separator,
+    },
+    sheetRowText: {
+      ...typography.body,
+      color: c.text,
+    },
+    sheetCancel: {
+      minHeight: touch.min,
+      borderRadius: radius.md,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: spacing.s12,
+      backgroundColor: c.surface,
+    },
+    sheetCancelText: {
+      ...typography.subhead,
+      fontWeight: '600',
+      color: c.text,
     },
   });
 }

@@ -146,6 +146,7 @@ export function internalEmailToStudentNumber(email: string): StudentNumber | nul
  * ------------------------------------------------------------------ */
 
 interface ErrorLike {
+  name?: string;
   message?: string;
   code?: string;
   status?: number;
@@ -174,6 +175,10 @@ export function describeSupabaseError(error: unknown): string {
   }
   if (code === 'PGRST202' || message.includes('could not find the function')) {
     return '서버 함수가 아직 없어요. Supabase에서 마이그레이션 0002·0003을 실행해 주세요.';
+  }
+  if (e.name === 'MissingTableError' && e.message) return e.message;
+  if (code === 'PGRST205' || code === '42P01') {
+    return '필요한 표가 아직 서버에 없어요. 마이그레이션 적용 여부를 확인해 주세요.';
   }
   if (code === '42501' || message.includes('row-level security') || message.includes('permission denied')) {
     return '이 작업을 할 권한이 없어요. (서버 RLS) 승인 상태와 소속 반을 확인해 주세요.';

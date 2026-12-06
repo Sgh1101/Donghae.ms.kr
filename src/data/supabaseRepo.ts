@@ -23,6 +23,7 @@ import type {
   NoticeAttachment,
   NoticeCategory,
   PrincipalMessage,
+  QaItem,
   SchoolNotice,
   TimetableChangeKind,
   TimetableOverride,
@@ -872,7 +873,7 @@ export async function softDeleteMessage(id: string, deletedBy: string): Promise<
   if (error) throw error;
 }
 
-const REPORT_REASONS = ['욕설·비하', '성희롱', '개인정보 노출', '스팸·광고', '기타'] as const;
+export const REPORT_REASONS = ['욕설·비하', '성희롱', '개인정보 노출', '스팸·광고', '기타'] as const;
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 export async function reportMessage(input: {
@@ -897,6 +898,163 @@ export async function blockAuthor(input: { blockerId: string; blockedId: string 
     .from('user_blocks')
     .upsert({ blocker_id: input.blockerId, blocked_id: input.blockedId }, { onConflict: 'blocker_id,blocked_id' });
   if (error) throw error;
+}
+
+/* ------------------------------------------------------------------ *
+ * 공지 Q&A (notice_questions — 0013)
+ * 표가 아직 없는 서버는 MissingTableError. 호출부는 샘플로 대체하지 않는다.
+ * ------------------------------------------------------------------ */
+
+export class MissingTableError extends Error {
+  readonly table: string;
+
+  constructor(table: string) {
+    super('질문 표가 아직 서버에 없어요. 0013 적용 후에 저장돼요.');
+    this.name = 'MissingTableError';
+    this.table = table;
+  }
+}
+
+type ProfileName = { display_name: string | null } | { display_name: string | null }[] | null;
+
+type NoticeQuestionJoinRow = {
+  id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+  answer: string | null;
+  answered_at: string | null;
+  author: ProfileName;
+  answerer: ProfileName;
+};
+
+function profileName(value: ProfileName): string | null {
+  const row = Array.isArray(value) ? value[0] : value;
+  const name = row?.display_name?.trim();
+  return name ? name : null;
+}
+
+function formatQaStamp(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function mapNoticeQuestion(row: NoticeQuestionJoinRow, myId: string): QaItem {
+  const answerText = row.answer?.trim();
+  return {
+    id: row.id,
+    authorId: row.author_id,
+    authorLabel: profileName(row.author) ?? (row.author_id === myId ? '나' : '학생'),
+    question: row.body,
+    createdAt: formatQaStamp(row.created_at),
+    isMine: row.author_id === myId,
+    answer: answerText
+      ? {
+          author: profileName(row.answerer) ?? '선생님',
+          text: answerText,
+          createdAt: row.answered_at ? formatQaStamp(row.answered_at) : '',
+        }
+      : undefined,
+  };
+}
+
+const QUESTION_SELECT =
+  'id, author_id, body, created_at, answer, answered_at, author:profiles!notice_questions_author_id_fkey(display_name), answerer:profiles!notice_questions_answered_by_fkey(display_name)';
+
+function throwIfMissingQuestionTable(error: { code?: string; message?: string; details?: string | null } | null): void {
+  if (isMissingTableError(error, 'notice_questions') || isMissingTableError(error, 'notice_question_reports')) {
+    throw new MissingTableError('notice_questions');
+  }
+}
+
+export async function fetchNoticeQuestions(classId: string, myId: string): Promise<QaItem[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('notice_questions')
+    .select(QUESTION_SELECT)
+    .eq('class_id', classId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
+  return ((data as NoticeQuestionJoinRow[] | null) ?? []).map((row) => mapNoticeQuestion(row, myId));
+}
+
+export async function insertNoticeQuestion(input: {
+  schoolId: string;
+  classId: string;
+  authorId: string;
+  body: string;
+}): Promise<QaItem> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('notice_questions')
+    .insert({
+      school_id: input.schoolId,
+      class_id: input.classId,
+      author_id: input.authorId,
+      body: input.body,
+    })
+    .select(QUESTION_SELECT)
+    .single();
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
+  return mapNoticeQuestion(data as NoticeQuestionJoinRow, input.authorId);
+}
+
+export async function updateNoticeQuestion(input: { id: string; authorId: string; body: string }): Promise<QaItem> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('notice_questions')
+    .update({ body: input.body })
+    .eq('id', input.id)
+    .select(QUESTION_SELECT);
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
+  const row = (data as NoticeQuestionJoinRow[] | null)?.[0];
+  if (!row) throw new Error('질문을 고치지 못했어요. 내가 쓴 글인지 확인해 주세요.');
+  return mapNoticeQuestion(row, input.authorId);
+}
+
+export async function softDeleteNoticeQuestion(id: string, deletedBy: string): Promise<void> {
+  const client = requireSupabase();
+  // 숨긴 뒤에는 SELECT 정책이 행을 가리므로 .select()로 성공 여부를 보면 안 된다.
+  const { error } = await client
+    .from('notice_questions')
+    .update({ deleted_at: new Date().toISOString(), deleted_by: deletedBy })
+    .eq('id', id);
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
+}
+
+export async function reportNoticeQuestion(input: {
+  questionId: string;
+  reporterId: string;
+  reason: string;
+  detail?: string;
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.from('notice_question_reports').insert({
+    question_id: input.questionId,
+    reporter_id: input.reporterId,
+    reason: REPORT_REASONS.includes(input.reason as ReportReason) ? input.reason : '기타',
+    detail: input.detail ?? null,
+  });
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
 }
 
 /* ------------------------------------------------------------------ *
