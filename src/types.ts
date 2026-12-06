@@ -105,6 +105,12 @@ export interface Newsletter {
   targetGrade: number | null;
   date: string;
   isNew?: boolean;
+  /**
+   * 학교 공식 홈페이지의 원문·인쇄 다운로드 주소 (`http://` · `https://`만).
+   * 값이 있으면 상세 화면에 `🖨️ 인쇄하기 / 공식 원문 다운로드` 버튼이 뜨고, 없으면 `null`.
+   * 저장 위치는 `newsletters.source_url`(0004)이며, 적용 전 서버에서는 `attachments` jsonb에 같은 주소를 둔다.
+   */
+  sourceUrl: string | null;
 }
 
 export interface QaAnswer {
