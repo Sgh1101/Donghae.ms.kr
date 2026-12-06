@@ -84,7 +84,7 @@ function daysUntil(isoDate: string): number {
 export const academicEvents: AcademicEvent[] = [
   { id: 'ev-1', title: '2학기 기말고사', date: '2026-12-09', dday: daysUntil('2026-12-09'), kind: '시험' },
   { id: 'ev-2', title: '과학 탐구 발표회', date: '2026-12-18', dday: daysUntil('2026-12-18'), kind: '행사' },
-  { id: 'ev-3', title: '겨울방학식', date: '2027-01-08', dday: daysUntil('2027-01-08'), kind: '방학' },
+  { id: 'ev-3', title: '겨울방학식·종업식', date: '2027-01-06', dday: daysUntil('2027-01-06'), kind: '방학' },
 ];
 
 export const schoolNotices: SchoolNotice[] = [

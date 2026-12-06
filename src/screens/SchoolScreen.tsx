@@ -11,6 +11,7 @@ import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { schoolProfile } from '../data/sample';
+import { winterVacation } from '../data/vacation';
 import { describeAllergens, matchingAllergens } from '../data/allergens';
 import { hasConflict, mealDishes, mealOn, nextMealAfter } from '../data/meals';
 import { useAllergies } from '../data/useAllergies';
@@ -211,6 +212,31 @@ export default function SchoolScreen() {
           );
         })}
       </Card>
+
+      {/* 방학 준비 — 방학 과제·생활 체크리스트와 개학 D-day (전용 화면 /vacation) */}
+      <Pressable
+        onPress={() => navigation.navigate('Vacation')}
+        accessibilityRole="button"
+        accessibilityLabel={`방학 준비. 겨울방학 과제 체크리스트와 개학 D-${
+          daysUntilDate(winterVacation.openingDay, now)
+        } 열기`}
+        style={({ pressed }) => [styles.planWrap, pressed && styles.pressedCard]}
+      >
+        <Card style={styles.planCard}>
+          <View style={styles.planRow}>
+            <View style={[styles.planIcon, { backgroundColor: c.greenSoft }]}>
+              <Ionicons name="sunny-outline" size={20} color={c.greenOnSoft} />
+            </View>
+            <View style={styles.planBody}>
+              <Text style={styles.planTitle}>방학 준비</Text>
+              <Text style={styles.planSub} numberOfLines={1}>
+                겨울방학 과제 · 생활 체크리스트 · 개학 D-{Math.max(daysUntilDate(winterVacation.openingDay, now), 0)}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.tertiaryText} />
+          </View>
+        </Card>
+      </Pressable>
 
       {/* 다가오는 학사일정 */}
       <View style={styles.ddayRow}>

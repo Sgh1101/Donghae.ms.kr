@@ -14,6 +14,7 @@ import NoticeDetailScreen from '../screens/NoticeDetailScreen';
 import NoticesScreen from '../screens/NoticesScreen';
 import QuestionFormScreen from '../screens/QuestionFormScreen';
 import TeacherMobileScreen from '../screens/TeacherMobileScreen';
+import VacationScreen from '../screens/VacationScreen';
 import { useColors } from '../theme';
 import RootTabs from './RootTabs';
 import type { RootStackParamList } from './types';
@@ -49,6 +50,7 @@ const linking = {
       NewsletterDetail: 'newsletters/:newsletterId',
       Forms: 'forms',
       Meals: 'meals',
+      Vacation: 'vacation',
     },
   },
 };
@@ -88,6 +90,7 @@ export default function RootNavigator() {
         <Stack.Screen name="NewsletterDetail" component={NewsletterDetailScreen} />
         <Stack.Screen name="Forms" component={FormsScreen} />
         <Stack.Screen name="Meals" component={MealsScreen} />
+        <Stack.Screen name="Vacation" component={VacationScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>
     </NavigationContainer>

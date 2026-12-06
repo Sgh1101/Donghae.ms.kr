@@ -24,6 +24,8 @@ export type RootStackParamList = {
   Forms: undefined;
   /** 급식 주간·월간 + 알레르기 — 웹 경로 `/meals` */
   Meals: undefined;
+  /** 방학 과제·생활 체크리스트 + 개학 D-day — 웹 경로 `/vacation` */
+  Vacation: undefined;
   /** 선생님 모바일 화면 — 웹 경로 `/teacher` */
   Teacher: undefined;
   /** 선생님 PC 대시보드 — 웹 경로 `/admin` (1280px 이상 2단) */
