@@ -343,14 +343,8 @@ export default function ChatScreen() {
   const handleSend = () => {
     const text = draft.trim();
     if (!text) return;
-    if (auth.serverMode && (!isClassRoom || !chat.enabled)) {
-      showStatus(
-        chat.enabled
-          ? '이 방은 서버에 연결되어 있지 않아요. 반 톡만 선생님과 반 친구에게 전달돼요.'
-          : '승인된 반에 들어간 뒤에 메시지를 보낼 수 있어요.',
-      );
-      return;
-    }
+    // 서버 모드에서도 반 톡·단톡방·1:1 각각의 서버 훅으로 보낸다.
+    // (샘플 대화로만 남기는 미리보기와 달리, 로그인 상태에서는 실제 방에만 쓴다)
     if (isClassRoom && chat.enabled) {
       // 서버 모드: 보낸 즉시 말풍선을 그리고, 저장 실패하면 훅이 되돌린다.
       void chat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
@@ -359,6 +353,13 @@ export default function ChatScreen() {
       appendAutoNoticeIfNeeded();
     } else if (isRoomRoom && roomChat.enabled) {
       void roomChat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
+    } else if (auth.serverMode) {
+      showStatus(
+        isDirectRoom || isRoomRoom
+          ? '이 방은 아직 서버에 연결되지 않았어요. 잠시 뒤에 다시 시도해 주세요.'
+          : '승인된 반에 들어간 뒤에 메시지를 보낼 수 있어요.',
+      );
+      return;
     } else {
       const sentAt = nowHHMM();
       setMessages((prev) => [
