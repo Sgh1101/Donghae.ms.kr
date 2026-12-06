@@ -4,7 +4,7 @@
  * Phase 3에서 NEIS API·관리자 서버 응답을 붙일 때도 이 타입을 어댑터에서 채웁니다.
  */
 
-export type TabKey = 'school' | 'class' | 'admin';
+export type TabKey = 'school' | 'timetable' | 'class' | 'admin';
 
 export type NoticeCategory = '학사' | '행사' | '안전' | '일반';
 
@@ -89,4 +89,118 @@ export interface QaItem {
   answer?: QaAnswer;
   /** 내가 쓴 질문이면 true — 수정·삭제 버튼을 노출 */
   isMine?: boolean;
+}
+
+/* ------------------------------------------------------------------ *
+ * 시간표
+ *  - `TimetableSlot`  : 정규 주간 시간표 한 칸 (Phase 3에서 NEIS misTimetable이 채운다)
+ *  - `TimetableOverride` : 특정 날짜·교시의 관리자 변경(임시시간표). 항상 정규 시간표보다 우선한다.
+ * ------------------------------------------------------------------ */
+
+/** 수업이 있는 요일 (월~금) */
+export type Weekday = 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
+
+/** 교시별 수업 시각 */
+export interface PeriodTime {
+  /** 1 ~ 7 */
+  period: number;
+  /** 'HH:MM' */
+  start: string;
+  end: string;
+}
+
+/**
+ * 시간표 칸의 출처.
+ * 병합 우선순위: `admin`(관리자 임시시간표) > `neis`(정규·NEIS 시간표)
+ */
+export type TimetableSource = 'neis' | 'admin';
+
+/** 정규 주간 시간표의 한 칸 */
+export interface TimetableSlot {
+  id: string;
+  day: Weekday;
+  period: number;
+  subject: string;
+  teacher?: string;
+  room?: string;
+  /** 기본값은 'neis' — Phase 3 어댑터가 채운다 */
+  source?: TimetableSource;
+}
+
+/** 임시시간표 변경 유형 */
+export type TimetableChangeKind = '보강' | '결강' | '단축' | '특별실';
+
+/** 관리자가 등록한 특정 날짜·교시의 수업 변경 */
+export interface TimetableOverride {
+  id: string;
+  /** 적용 날짜 YYYY-MM-DD */
+  date: string;
+  day: Weekday;
+  period: number;
+  kind: TimetableChangeKind;
+  /** 변경 전 과목 (등록 시점의 정규 시간표 값) */
+  originalSubject: string;
+  /** 변경 후 과목. 결강이면 없다 */
+  subject?: string;
+  teacher?: string;
+  room?: string;
+  /** 변경 사유 메모 (예: '담당 선생님 출장') */
+  reason?: string;
+  /** 단축수업처럼 시각이 달라질 때만 채운다 ('HH:MM') */
+  start?: string;
+  end?: string;
+  source: 'admin';
+  createdAt: string;
+}
+
+/** 한 학기 학급 시간표 */
+export interface ClassTimetable {
+  schoolName: string;
+  /** 예: '2학년 1반' */
+  classLabel: string;
+  /** 예: '2026학년도 2학기' */
+  semesterLabel: string;
+  periods: PeriodTime[];
+  slots: TimetableSlot[];
+}
+
+/** 오늘 기준 한 교시의 상태 */
+export type PeriodState = 'past' | 'now' | 'next' | 'upcoming';
+
+/** 병합이 끝난 한 교시 (화면이 그대로 그린다) */
+export interface ResolvedPeriod {
+  day: Weekday;
+  period: number;
+  /** 'HH:MM' */
+  start: string;
+  end: string;
+  /** 결강이면 false */
+  hasClass: boolean;
+  /** 결강이면 '수업 없음' */
+  subject: string;
+  teacher?: string;
+  room?: string;
+  source: TimetableSource;
+  /** 관리자 변경이 있으면 채워진다 */
+  change?: {
+    kind: TimetableChangeKind;
+    originalSubject: string;
+    reason?: string;
+  };
+  state: PeriodState;
+}
+
+/** 조회한 날짜와 오늘의 관계 */
+export type DayRelation = 'past' | 'today' | 'future' | 'closed';
+
+/** 하루치 시간표 */
+export interface ResolvedDay {
+  date: string;
+  /** 주말·공휴일이면 null */
+  weekday: Weekday | null;
+  relation: DayRelation;
+  periods: ResolvedPeriod[];
+  currentPeriod?: number;
+  nextPeriod?: number;
+  changeCount: number;
 }

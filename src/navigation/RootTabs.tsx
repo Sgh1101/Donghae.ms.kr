@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AdminScreen from '../screens/AdminScreen';
 import ClassScreen from '../screens/ClassScreen';
 import SchoolScreen from '../screens/SchoolScreen';
+import TimetableScreen from '../screens/TimetableScreen';
 import { typography, useColors } from '../theme';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
@@ -16,6 +17,7 @@ const Tab = createBottomTabNavigator();
 
 const TAB_ICONS: Record<string, { active: IoniconsName; inactive: IoniconsName }> = {
   School: { active: 'school', inactive: 'school-outline' },
+  Timetable: { active: 'calendar', inactive: 'calendar-outline' },
   Class: { active: 'people', inactive: 'people-outline' },
   Admin: { active: 'settings', inactive: 'settings-outline' },
 };
@@ -75,6 +77,7 @@ export default function RootTabs() {
         })}
       >
         <Tab.Screen name="School" component={SchoolScreen} options={{ title: '우리 학교' }} />
+        <Tab.Screen name="Timetable" component={TimetableScreen} options={{ title: '시간표' }} />
         <Tab.Screen name="Class" component={ClassScreen} options={{ title: '우리 반' }} />
         <Tab.Screen name="Admin" component={AdminScreen} options={{ title: '설정' }} />
       </Tab.Navigator>
