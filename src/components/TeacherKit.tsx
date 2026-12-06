@@ -362,6 +362,7 @@ export function FormPreview({
   onClose,
   showHeader = true,
   onSubmit,
+  classChoices,
 }: {
   def: TeacherFormDef;
   role: TeacherRole;
@@ -371,6 +372,8 @@ export function FormPreview({
   showHeader?: boolean;
   /** 실제 저장 — 없으면 미리보기. 성공하면 폼을 비운다. */
   onSubmit?: (values: Record<string, string>) => Promise<void>;
+  /** 로그인 교사의 실제 반 이름. 있으면 '…반' 샘플 선택지를 이 목록으로 바꾼다. */
+  classChoices?: string[];
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
@@ -380,14 +383,24 @@ export function FormPreview({
   const caps = capabilitiesFor(role);
 
   /** '학교 전체'·'전체 학년'은 교장·교감만 고를 수 있다 (RLS와 같은 기준)
-   *  — 대상 학년 다중 선택('multi')의 '전체 학년'은 범위 제한이 아니라 "학년 제한 없음"이라 그대로 둔다. */
-  const choicesFor = (field: TeacherFormField): string[] =>
-    (field.choices ?? []).filter(
+   *  — 대상 학년 다중 선택('multi')의 '전체 학년'은 범위 제한이 아니라 "학년 제한 없음"이라 그대로 둔다.
+   *  — classChoices가 있으면 '…반' 샘플만 실제 반 이름으로 바꾼다. '학교 전체'와 교시 선택지는 남긴다. */
+  const choicesFor = (field: TeacherFormField): string[] => {
+    let choices = field.choices ?? [];
+    if (classChoices && field.kind !== 'multi') {
+      const hasClassChoice = choices.some((choice) => choice.endsWith('반') && choice !== '학교 전체');
+      if (hasClassChoice) {
+        const kept = choices.filter((choice) => !choice.endsWith('반') || choice === '학교 전체');
+        choices = [...kept, ...classChoices];
+      }
+    }
+    return choices.filter(
       (choice) =>
         field.kind === 'multi' ||
         caps.schoolWideWrite ||
         (choice !== '학교 전체' && choice !== '전체 학년'),
     );
+  };
 
   const setField = (key: string, value: string) => {
     setValues((prev) => ({ ...prev, [key]: value }));

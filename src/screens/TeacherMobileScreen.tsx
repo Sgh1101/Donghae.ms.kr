@@ -160,6 +160,7 @@ function TeacherMobileContent() {
                 role={role}
                 scopeLabel={scopeLabel}
                 onClose={() => setOpenFormId(null)}
+                classChoices={auth.serverMode ? liveClasses.labels : undefined}
                 onSubmit={writes.enabled ? (values) => writes.submit(openForm.id, values) : undefined}
               />
             </Card>

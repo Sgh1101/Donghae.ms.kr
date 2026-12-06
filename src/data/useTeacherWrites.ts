@@ -129,12 +129,18 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
   const pickClass = useCallback(
     (classes: ClassRow[], label?: string): ClassRow | null => {
       if (label) {
-        const matched = classes.find(
-          (row) => toClassLabel(row) === label || `${row.class_no}반` === label || `${row.grade}학년 ${row.class_no}반` === label,
+        return (
+          classes.find(
+            (row) =>
+              toClassLabel(row) === label ||
+              `${row.class_no}반` === label ||
+              `${row.grade}학년 ${row.class_no}반` === label,
+          ) ?? null
         );
-        if (matched) return matched;
       }
-      return classes[0] ?? null;
+      // 반을 고르지 않았으면 보이는 반이 하나일 때만 그 반을 쓴다.
+      // 여러 반인데 첫 반으로 떨어지면 교장·교감 글이 다른 반에 저장된다.
+      return classes.length === 1 ? classes[0] : null;
     },
     [],
   );
@@ -159,7 +165,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               throw new Error('학교 전체 공지는 교장·교감만 등록할 수 있어요.');
             }
             const cls = isSchoolWide ? null : pickClass(classes, target);
-            if (!isSchoolWide && !cls) throw formError('담당 반을 찾지 못했어요.');
+            if (!isSchoolWide && !cls) throw formError('반을 골라 주세요.');
             const targetGrades = parseGrades(values.targetGrades);
             const applyDeadline = parseIsoDate(values.applyDeadline);
             const applyMethod = values.applyMethod?.trim() || null;
@@ -204,7 +210,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
           case 'assessment': {
             const classes = await loadClasses();
             const cls = pickClass(classes, values.class);
-            if (!cls) throw formError('담당 반을 찾지 못했어요.');
+            if (!cls) throw formError('반을 골라 주세요.');
             const dueDate = parseDateInput(values.due);
             if (!dueDate) throw formError('마감일은 2026-12-15 또는 12월 15일 형식으로 입력해 주세요.');
             await createAssessment({
@@ -219,8 +225,8 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
           }
           case 'exam': {
             const classes = await loadClasses();
-            const cls = pickClass(classes);
-            if (!cls) throw formError('담당 반을 찾지 못했어요.');
+            const cls = pickClass(classes, values.class);
+            if (!cls) throw formError('반을 골라 주세요.');
             const scope = values.note ? `${values.range} (${values.note})` : values.range;
             await createExamScope({
               classId: cls.id,
@@ -233,8 +239,8 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
           }
           case 'timetable': {
             const classes = await loadClasses();
-            const cls = pickClass(classes);
-            if (!cls) throw formError('담당 반을 찾지 못했어요.');
+            const cls = pickClass(classes, values.class);
+            if (!cls) throw formError('반을 골라 주세요.');
             const date = parseDateInput(values.date);
             if (!date) throw formError('날짜는 2026-12-08 형식으로 입력해 주세요.');
             const period = parsePeriod(values.period);

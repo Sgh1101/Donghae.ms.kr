@@ -47,9 +47,9 @@
 
 ---
 
-## 3. DB 구조 — 마이그레이션 `0001`~`0012`
+## 3. DB 구조 — 마이그레이션 `0001`~`0014`
 
-적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 모두 적용되어 있습니다**(2026-12-06 23:0x KST 확인).
+적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 적용되어 있습니다**(2026-12-06 23:0x KST, 치즈 확인). **`0014`는 저장소에만 있고 실DB에는 적용하지 않았습니다.** 공지 Q&A용 `0013`은 이 브랜치에 없습니다.
 
 | 파일 | 내용 | 핵심 |
 | --- | --- | --- |
@@ -65,6 +65,7 @@
 | `0010_newsletter_teacher_select.sql` | 가정통신문 열람 보완 | 승인된 교사는 학년과 무관하게 학교 가정통신문 읽기(추가 정책, 실DB 적용 완료) |
 | `0011_message_identity_guard.sql` | 반 톡 메시지 신원 고정 (PR #37, 구 `0010`) | `messages` UPDATE 권한을 `body`·`deleted_at`·`deleted_by`로만 남김. 작성자는 숨겨지지 않은 자기 글 본문만 수정, 숨김은 담당 교사·관리자만. `guard_message_update()` BEFORE UPDATE 트리거가 `class_id`·`author_id`·`room_id`·`created_at` 변경을 거절 |
 | `0012_class_list_scope.sql` | 반 목록·소속 신청 범위 (PR #37, 구 `0011`) | `classes_select`: 학교 관리자 전체, 그 외 승인된 소속 반만. `memberships_insert_self`: 자기 학교의 신청 반(`requested_class_id`)만 pending 허용. 실DB 적용 중 `school_id` 모호성(42702)을 `memberships.school_id`로 명시해 수정 |
+| `0014_chat_visibility_and_audience.sql` | 개인톡·단톡방·학년 열람 | 개인톡 UPDATE는 `read_at`만, 단톡방은 `name`·`is_active`만. 학교 공지·가정통신문은 내 학년·자녀 학년. 반 글과 방 글은 둘 중 하나만. 방 숨김·신고. 1:1은 같은 반·담임만. **실DB 미적용** |
 
 **규칙**
 - **새 테이블을 만드는 마이그레이션은 GRANT도 함께 넣는다.** 0001이 테이블 이름을 하나씩 적어 권한을 준 탓에, 0006~0008 테이블은 RLS 정책이 있어도 `42501 permission denied`가 났고 0009에서 고쳤다.

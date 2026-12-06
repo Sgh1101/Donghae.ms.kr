@@ -216,6 +216,7 @@ function AdminDashboardContent() {
                     role={role}
                     scopeLabel={scopeLabel}
                     showHeader={false}
+                    classChoices={auth.serverMode ? liveClasses.labels : undefined}
                     onSubmit={
                       writes.enabled
                         ? (values) => writes.submit(selectedForm.id, values)
