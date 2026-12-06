@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -6,6 +6,7 @@ import { useNavigation } from '@react-navigation/native';
 import Card from '../components/Card';
 import ConnectionBadge from '../components/ConnectionBadge';
 import Glass from '../components/Glass';
+import GradeFilter from '../components/GradeFilter';
 import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
@@ -19,6 +20,14 @@ import { useContent } from '../state/ContentProvider';
 import { useTimetable } from '../state/TimetableProvider';
 import { spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { AcademicEventKind, NoticeCategory } from '../types';
+import {
+  NOTICE_GRADE_FILTERS,
+  matchesGradeFilter,
+  targetGradesLabel,
+  targetGradesOf,
+  type GradeFilterKey,
+} from '../utils/audience';
+import { daysUntilDate, deadlineInfo, formatDeadlineLabel, isOpenDeadline } from '../utils/deadline';
 import { addDays, dayPlanSummary, formatDateLabel, toISODate } from '../utils/timetable';
 import type { SchoolNavigationProp } from '../navigation/types';
 
@@ -49,6 +58,24 @@ export default function SchoolScreen() {
   const { timetable, overrides, dayOverrides, grade } = useTimetable();
   const recentNewsletters = newsletters.slice(0, 3);
   const now = new Date();
+
+  // 대상 학년 필터 — 신청·접수 섹션과 학교 공지 목록에 함께 적용한다.
+  const [noticeFilter, setNoticeFilter] = useState<GradeFilterKey>('all');
+  const filteredNotices = useMemo(
+    () => notices.filter((notice) => matchesGradeFilter(notice, noticeFilter)),
+    [notices, noticeFilter],
+  );
+  const applyNotices = useMemo(
+    () =>
+      filteredNotices
+        .filter((notice) => isOpenDeadline(notice.applyDeadline, now))
+        .sort((a, b) => (a.applyDeadline ?? '').localeCompare(b.applyDeadline ?? '')),
+    [filteredNotices, now.getDate(), now.getMonth(), now.getFullYear()],
+  );
+  const urgentApplyCount = applyNotices.filter((notice) => {
+    const days = notice.applyDeadline ? daysUntilDate(notice.applyDeadline, now) : 99;
+    return days <= 3;
+  }).length;
 
   // 오늘 몇 교시까지 · 하교 시각 (주말·휴업일이면 다음 수업일)
   const daySummary = useMemo(
@@ -127,6 +154,63 @@ export default function SchoolScreen() {
           </View>
         </Card>
       </Pressable>
+
+      {/* 신청·접수 — 마감 D-day. 마감이 있는 공지만 모아 보여 준다 (마감 순). */}
+      <SectionHeader
+        title="신청·접수"
+        caption={
+          applyNotices.length > 0
+            ? `신청 가능 ${applyNotices.length}건${urgentApplyCount > 0 ? ` · 마감 임박 ${urgentApplyCount}건` : ''}`
+            : '마감이 남은 신청 공지가 없어요'
+        }
+        actionLabel="모두 보기"
+        onPressAction={() => navigation.navigate('Notices')}
+      />
+      <Card padded={false} style={styles.noticeCard}>
+        {applyNotices.length === 0 ? (
+          <View style={styles.noticeEmpty}>
+            <Text style={styles.noticeSummary}>
+              신청 기간이 남은 공지가 없어요. 새 공지가 올라오면 마감과 함께 여기에 보여요.
+            </Text>
+          </View>
+        ) : null}
+        {applyNotices.slice(0, 3).map((notice, index) => {
+          const deadline = deadlineInfo(notice.applyDeadline, now);
+          const grades = targetGradesOf(notice);
+          return (
+            <Pressable
+              key={notice.id}
+              onPress={() => navigation.navigate('NoticeDetail', { noticeId: notice.id })}
+              accessibilityRole="button"
+              accessibilityLabel={`${notice.title}, 신청 마감 ${deadline?.label ?? ''}, ${targetGradesLabel(grades)} 대상`}
+              style={({ pressed }) => [
+                styles.noticeRow,
+                index < Math.min(applyNotices.length, 3) - 1 && styles.noticeDivider,
+                pressed && styles.cardPressed,
+              ]}
+            >
+              <View style={styles.noticeTop}>
+                <Pill label={notice.category} tone={CATEGORY_TONE[notice.category]} />
+                <Pill label={targetGradesLabel(grades)} tone={grades.length > 0 ? 'purple' : 'gray'} />
+                {deadline ? (
+                  <Pill
+                    label={deadline.label}
+                    tone={deadline.days <= 1 ? 'red' : deadline.days <= 3 ? 'orange' : 'blue'}
+                    solid={deadline.urgent}
+                  />
+                ) : null}
+              </View>
+              <Text style={styles.noticeTitle}>{notice.title}</Text>
+              {notice.applyDeadline ? (
+                <Text style={styles.applyMethod} numberOfLines={1}>
+                  신청 마감 {formatDeadlineLabel(notice.applyDeadline)}
+                  {notice.applyMethod ? ` · ${notice.applyMethod}` : ''}
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </Card>
 
       {/* 다가오는 학사일정 */}
       <View style={styles.ddayRow}>
@@ -306,11 +390,17 @@ export default function SchoolScreen() {
         ))}
       </Card>
 
-      {/* 학교 공지 */}
+      {/* 학교 공지 — 대상 학년 필터와 마감 D-day */}
       <SectionHeader
         title="학교 공지"
         actionLabel="모두 보기"
-        onPressAction={() => showComingSoon('학교 공지 전체 보기')}
+        onPressAction={() => navigation.navigate('Notices')}
+      />
+      <GradeFilter
+        options={NOTICE_GRADE_FILTERS}
+        value={noticeFilter}
+        onChange={setNoticeFilter}
+        accessibilityPrefix="학교 공지 학년 필터"
       />
       <Card padded={false} style={styles.noticeCard}>
         {loading && notices.length === 0 ? (
@@ -318,14 +408,18 @@ export default function SchoolScreen() {
             <Text style={styles.noticeSummary}>공지를 불러오는 중…</Text>
           </View>
         ) : null}
-        {!loading && notices.length === 0 ? (
+        {!loading && filteredNotices.length === 0 ? (
           <View style={styles.noticeEmpty}>
             <Text style={styles.noticeSummary}>
-              {source === 'server' ? '아직 등록된 공지가 없어요. 선생님이 공지를 올리면 여기에 보여요.' : '공지가 없어요.'}
+              {notices.length > 0
+                ? '선택한 학년 대상 공지가 없어요. 위에서 전체를 눌러 보세요.'
+                : source === 'server'
+                  ? '아직 등록된 공지가 없어요. 선생님이 공지를 올리면 여기에 보여요.'
+                  : '공지가 없어요.'}
             </Text>
           </View>
         ) : null}
-        {notices.map((notice, index) => (
+        {filteredNotices.map((notice, index) => (
           <Pressable
             key={notice.id}
             onPress={() => navigation.navigate('NoticeDetail', { noticeId: notice.id })}
@@ -335,12 +429,15 @@ export default function SchoolScreen() {
             }`}
             style={({ pressed }) => [
               styles.noticeRow,
-              index < notices.length - 1 && styles.noticeDivider,
+              index < filteredNotices.length - 1 && styles.noticeDivider,
               pressed && styles.cardPressed,
             ]}
           >
             <View style={styles.noticeTop}>
               <Pill label={notice.category} tone={CATEGORY_TONE[notice.category]} />
+              {targetGradesOf(notice).length > 0 ? (
+                <Pill label={targetGradesLabel(targetGradesOf(notice))} tone="purple" />
+              ) : null}
               {/* NEW와 시험 D-day가 같은 빨강을 쓰지 않도록 NEW는 파랑으로 분리 */}
               {notice.isNew ? <Pill label="NEW" tone="blue" solid /> : null}
               <Text style={styles.noticeDate}>{notice.date}</Text>
@@ -528,6 +625,11 @@ function createStyles(c: Palette) {
     },
     noticeSummary: {
       ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: spacing.xs,
+    },
+    applyMethod: {
+      ...typography.caption,
       color: c.secondaryText,
       marginTop: spacing.xs,
     },

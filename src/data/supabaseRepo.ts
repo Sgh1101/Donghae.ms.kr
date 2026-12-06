@@ -8,6 +8,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { requireSupabase, supabase, type StudentNumber } from '../lib/supabase';
+import { sanitizeGrades } from '../utils/audience';
 import { normalizeSourceUrl, readSourceLinkUrl, safeSourceUrl, sourceLinkPayload } from './newsletterSource';
 import { clearPendingRegistration, loadPendingRegistration } from './pendingRegistration';
 import type {
@@ -97,6 +98,10 @@ interface NoticeRow {
   published_at: string | null;
   author_id: string | null;
   created_at: string;
+  /** 0005 이후 — 없으면 undefined */
+  target_grades?: number[] | null;
+  apply_deadline?: string | null;
+  apply_method?: string | null;
 }
 
 interface PrincipalMessageRow {
@@ -587,16 +592,22 @@ export async function fetchNotices(): Promise<SchoolNotice[]> {
     .order('created_at', { ascending: false })
     .limit(50);
   if (error) throw error;
-  return ((data as NoticeRow[] | null) ?? []).map((row) => ({
-    id: row.id,
-    title: row.title,
-    summary: row.body.replace(/\s+/g, ' ').slice(0, 90),
-    content: row.body,
-    attachments: toAttachments(row.attachments),
-    category: toNoticeCategory(row.category),
-    date: isoDate(row.published_at ?? row.created_at),
-    isNew: Date.now() - new Date(row.published_at ?? row.created_at).getTime() < 3 * 86_400_000,
-  }));
+  return ((data as NoticeRow[] | null) ?? []).map((row) => {
+    const grades = sanitizeGrades(row.target_grades);
+    return {
+      id: row.id,
+      title: row.title,
+      summary: row.body.replace(/\s+/g, ' ').slice(0, 90),
+      content: row.body,
+      attachments: toAttachments(row.attachments),
+      category: toNoticeCategory(row.category),
+      date: isoDate(row.published_at ?? row.created_at),
+      isNew: Date.now() - new Date(row.published_at ?? row.created_at).getTime() < 3 * 86_400_000,
+      targetGrades: grades.length > 0 ? grades : null,
+      applyDeadline: row.apply_deadline ?? null,
+      applyMethod: row.apply_method ?? null,
+    };
+  });
 }
 
 export async function fetchPrincipalMessage(): Promise<PrincipalMessage | null> {

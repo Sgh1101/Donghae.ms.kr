@@ -11,6 +11,7 @@ import MealsScreen from '../screens/MealsScreen';
 import NewsletterDetailScreen from '../screens/NewsletterDetailScreen';
 import NewslettersScreen from '../screens/NewslettersScreen';
 import NoticeDetailScreen from '../screens/NoticeDetailScreen';
+import NoticesScreen from '../screens/NoticesScreen';
 import QuestionFormScreen from '../screens/QuestionFormScreen';
 import TeacherMobileScreen from '../screens/TeacherMobileScreen';
 import { useColors } from '../theme';
@@ -42,6 +43,7 @@ const linking = {
       BoardTeachers: 'board/teachers',
       BoardClasses: 'board/classes',
       NoticeDetail: 'notice/:noticeId',
+      Notices: 'notices',
       QuestionForm: 'question',
       Newsletters: 'newsletters',
       NewsletterDetail: 'newsletters/:newsletterId',
@@ -81,6 +83,7 @@ export default function RootNavigator() {
         <Stack.Screen name="BoardTeachers" component={BoardTeachersScreen} />
         <Stack.Screen name="BoardClasses" component={BoardClassesScreen} />
         <Stack.Screen name="NoticeDetail" component={NoticeDetailScreen} />
+        <Stack.Screen name="Notices" component={NoticesScreen} />
         <Stack.Screen name="Newsletters" component={NewslettersScreen} />
         <Stack.Screen name="NewsletterDetail" component={NewsletterDetailScreen} />
         <Stack.Screen name="Forms" component={FormsScreen} />

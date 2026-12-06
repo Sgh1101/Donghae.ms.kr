@@ -14,6 +14,8 @@ export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<TabParamList> | undefined;
   NoticeDetail: { noticeId: string };
   QuestionForm: { questionId?: string };
+  /** 공지사항 목록 — 웹 경로 `/notices` */
+  Notices: undefined;
   /** 가정통신문 목록 — 웹 경로 `/newsletters` */
   Newsletters: undefined;
   /** 가정통신문 상세 — 웹 경로 `/newsletters/:newsletterId` */
