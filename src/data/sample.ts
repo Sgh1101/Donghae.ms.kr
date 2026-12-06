@@ -368,7 +368,7 @@ export const chatMessages: ChatMessage[] = [
  * 앱을 언제 열어도 오늘·주간 화면에 변경 배지가 보이도록 하기 위해서입니다.
  * ------------------------------------------------------------------ */
 
-const PERIOD_TIMES: ClassTimetable['periods'] = [
+export const PERIOD_TIMES: ClassTimetable['periods'] = [
   { period: 1, start: '09:00', end: '09:45' },
   { period: 2, start: '09:55', end: '10:40' },
   { period: 3, start: '10:50', end: '11:35' },
@@ -378,7 +378,7 @@ const PERIOD_TIMES: ClassTimetable['periods'] = [
   { period: 7, start: '15:20', end: '16:05' },
 ];
 
-const SUBJECT_TEACHER: Record<string, string> = {
+export const SUBJECT_TEACHER: Record<string, string> = {
   국어: '김하늘',
   수학: '이준호',
   영어: '박서연',
@@ -395,7 +395,7 @@ const SUBJECT_TEACHER: Record<string, string> = {
   동아리: '담임 선생님',
 };
 
-const SUBJECT_ROOM: Record<string, string> = {
+export const SUBJECT_ROOM: Record<string, string> = {
   과학: '과학실 1',
   정보: '컴퓨터실',
   체육: '체육관',
@@ -405,7 +405,7 @@ const SUBJECT_ROOM: Record<string, string> = {
 };
 
 /** 월~금 1~7교시 (요일별) */
-const WEEK_PLAN: Record<Weekday, string[]> = {
+export const WEEK_PLAN: Record<Weekday, string[]> = {
   mon: ['국어', '수학', '영어', '과학', '사회', '체육', '음악'],
   tue: ['수학', '과학', '국어', '기술·가정', '영어', '역사', '자율'],
   wed: ['영어', '사회', '수학', '과학', '국어', '자율', '정보'],

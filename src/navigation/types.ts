@@ -18,6 +18,10 @@ export type RootStackParamList = {
   Teacher: undefined;
   /** 선생님 PC 대시보드 — 웹 경로 `/admin` (1280px 이상 2단) */
   AdminDashboard: undefined;
+  /** 교무실 PC·모니터 보드 — 웹 경로 `/board/teachers` (1440×900 기준) */
+  BoardTeachers: undefined;
+  /** 학교 현관·복도 TV 보드 — 웹 경로 `/board/classes` (1440×900 기준) */
+  BoardClasses: undefined;
 };
 
 export type SchoolNavigationProp = CompositeNavigationProp<

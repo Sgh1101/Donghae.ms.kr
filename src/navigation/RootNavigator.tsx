@@ -4,6 +4,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useColorScheme } from 'react-native';
 
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
+import BoardClassesScreen from '../screens/BoardClassesScreen';
+import BoardTeachersScreen from '../screens/BoardTeachersScreen';
 import NoticeDetailScreen from '../screens/NoticeDetailScreen';
 import QuestionFormScreen from '../screens/QuestionFormScreen';
 import TeacherMobileScreen from '../screens/TeacherMobileScreen';
@@ -18,6 +20,8 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  *  - `/`                학생용 5탭 (MainTabs)
  *  - `/teacher`         선생님 모바일 화면 (390~430pt)
  *  - `/admin`           선생님 PC 대시보드 (1280px 이상 2단, 좁으면 1단)
+ *  - `/board/teachers`  교무실 PC·모니터 보드 (교사별 오늘 시간표)
+ *  - `/board/classes`   현관·복도 TV 보드 (학년·반별 오늘 시간표)
  *  - `/notice/:noticeId`, `/question`
  *
  * `vercel.json`의 SPA rewrite가 어떤 경로든 `index.html`을 돌려주므로,
@@ -30,6 +34,8 @@ const linking = {
       MainTabs: '',
       Teacher: 'teacher',
       AdminDashboard: 'admin',
+      BoardTeachers: 'board/teachers',
+      BoardClasses: 'board/classes',
       NoticeDetail: 'notice/:noticeId',
       QuestionForm: 'question',
     },
@@ -63,6 +69,8 @@ export default function RootNavigator() {
         <Stack.Screen name="MainTabs" component={RootTabs} />
         <Stack.Screen name="Teacher" component={TeacherMobileScreen} />
         <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
+        <Stack.Screen name="BoardTeachers" component={BoardTeachersScreen} />
+        <Stack.Screen name="BoardClasses" component={BoardClassesScreen} />
         <Stack.Screen name="NoticeDetail" component={NoticeDetailScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>
