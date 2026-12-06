@@ -10,12 +10,14 @@ import GradeFilter from '../components/GradeFilter';
 import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
+import TodayChangesCard from '../components/TodayChangesCard';
 import { schoolProfile } from '../data/sample';
 import { winterVacation } from '../data/vacation';
 import { describeAllergens, matchingAllergens } from '../data/allergens';
 import { hasConflict, mealDishes, mealOn, nextMealAfter } from '../data/meals';
 import { useAllergies } from '../data/useAllergies';
 import { useMeals } from '../data/useMeals';
+import { useNewsletterResponses } from '../data/useNewsletterResponses';
 import { useAuth } from '../state/AuthProvider';
 import { useContent } from '../state/ContentProvider';
 import { useTimetable } from '../state/TimetableProvider';
@@ -29,6 +31,7 @@ import {
   type GradeFilterKey,
 } from '../utils/audience';
 import { daysUntilDate, deadlineInfo, formatDeadlineLabel, isOpenDeadline } from '../utils/deadline';
+import { buildTodayChanges, type TodayChangeItem } from '../utils/todayChanges';
 import { addDays, dayPlanSummary, formatDateLabel, toISODate } from '../utils/timetable';
 import type { SchoolNavigationProp } from '../navigation/types';
 
@@ -55,8 +58,9 @@ export default function SchoolScreen() {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
   const auth = useAuth();
-  const { notices, newsletters, principalMessage, events, source, loading } = useContent();
+  const { notices, newsletters, principalMessage, events, assignments, source, loading } = useContent();
   const { timetable, overrides, dayOverrides, grade } = useTimetable();
+  const { isDone } = useNewsletterResponses();
   const recentNewsletters = newsletters.slice(0, 3);
   const now = new Date();
 
@@ -85,6 +89,28 @@ export default function SchoolScreen() {
   );
   const plan = daySummary.plan;
 
+  /** '오늘 달라진 것' — 오늘 시간표 변경 + D-3 이내 마감(수행평가·신청·동의) */
+  const todayChanges = useMemo(() => {
+    const doneIds = newsletters.filter((newsletter) => isDone(newsletter.id)).map((newsletter) => newsletter.id);
+    return buildTodayChanges({
+      now,
+      overrides,
+      dayOverrides,
+      grade,
+      assignments,
+      notices,
+      newsletters,
+      doneNewsletterIds: doneIds,
+    });
+  }, [overrides, dayOverrides, grade, assignments, notices, newsletters, isDone, now.getDate(), now.getMonth(), now.getFullYear()]);
+
+  const openTodayChange = (item: TodayChangeItem) => {
+    if (item.target === 'Timetable') navigation.navigate('Timetable');
+    else if (item.target === 'Notices') navigation.navigate('Notices');
+    else if (item.target === 'Newsletters') navigation.navigate('Newsletters');
+    else navigation.navigate('Class');
+  };
+
   // 급식 — 오늘과 다음 급식일(주말·휴일)까지 2주를 받아 둔다. 알레르기는 기기 저장값을 쓴다.
   const { mine } = useAllergies();
   const mealRange = useMemo(() => {
@@ -100,6 +126,9 @@ export default function SchoolScreen() {
   return (
     <Screen title="우리 학교" subtitle={`${auth.school?.name ?? schoolProfile.name} · ${auth.school?.region ?? schoolProfile.region}`}>
       <ConnectionBadge />
+
+      {/* 오늘 달라진 것 — 오늘 바뀐 시간표 + 마감 임박(D-3) 수행평가·신청·동의를 한 카드에 */}
+      <TodayChangesCard changes={todayChanges} onPressItem={openTodayChange} />
 
       {/* 오늘 몇 교시까지 · 하교 시각 */}
       <Pressable
