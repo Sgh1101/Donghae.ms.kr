@@ -10,7 +10,7 @@
  *  2. NEIS가 "데이터 없음"(INFO-200)을 주면 목으로 바꾸지 않는다. 그 날 수업·급식이 없다는 뜻이다.
  *  3. 화면은 `TimetableSlot[]`(정규 시간표) · `Meal` · `AcademicEvent`만 알면 되고,
  *     관리자 보강/결강 병합은 `utils/timetable.ts`의 `mergeTimetableSlots`가 맡는다.
- *  4. 인증키는 환경변수에서만 읽는다 (`EXPO_PUBLIC_NEIS_API_KEY` 등). 코드·저장소에 넣지 않는다.
+ *  4. 앱은 공개 번들 키를 읽지 않는다. 실호출은 Edge Function `neis-sync`가 서버 환경변수로 한다.
  *
  * 응답 구조 (Type=json)
  *   { "misTimetable": [ { "head": [ { "list_total_count": 30 } ] }, { "row": [ {...} ] } ] }
@@ -44,7 +44,7 @@ const PAGE_SIZE = 200;
 export const DEFAULT_PERIOD_TIMES: PeriodTime[] = PERIOD_TIMES;
 
 export interface NeisConfig {
-  /** 발급받은 인증키 (환경변수 EXPO_PUBLIC_NEIS_API_KEY) */
+  /** 서버 프로세스용 인증키. 앱 번들에는 넣지 않는다. */
   apiKey?: string;
   /** 교육청 코드 ATPT_OFCDC_SC_CODE (부산광역시교육청 = C10) */
   officeCode?: string;
@@ -71,12 +71,15 @@ function readEnv(): EnvRecord {
   return holder.process?.env ?? {};
 }
 
-/** 환경변수에서 NEIS 설정을 읽는다. Expo는 EXPO_PUBLIC_ 접두사만 번들에 넣는다. */
+/**
+ * 서버 프로세스용 설정. Expo가 번들에 넣는 `EXPO_PUBLIC_` 키는 읽지 않는다.
+ * 학생 앱의 실데이터는 `0017` 표와 Edge Function이 채운다.
+ */
 export function neisConfigFromEnv(env: EnvRecord = readEnv()): NeisConfig {
   return {
-    apiKey: env.EXPO_PUBLIC_NEIS_API_KEY ?? env.NEIS_API_KEY ?? undefined,
-    officeCode: env.EXPO_PUBLIC_NEIS_OFFICE_CODE ?? env.NEIS_OFFICE_CODE ?? undefined,
-    schoolCode: env.EXPO_PUBLIC_NEIS_SCHOOL_CODE ?? env.NEIS_SCHOOL_CODE ?? undefined,
+    apiKey: env.NEIS_API_KEY ?? undefined,
+    officeCode: env.NEIS_OFFICE_CODE ?? undefined,
+    schoolCode: env.NEIS_SCHOOL_CODE ?? undefined,
   };
 }
 

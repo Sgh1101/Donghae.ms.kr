@@ -8,6 +8,8 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { requireSupabase, supabase, type StudentNumber } from '../lib/supabase';
+import { extractAllergens } from './allergens';
+import { buildDishItems } from './meals';
 import { sanitizeGrades } from '../utils/audience';
 import type { StoredSchoolFile } from './attachments';
 import { normalizeSourceUrl, readSourceLinkUrl, safeSourceUrl, sourceLinkPayload } from './newsletterSource';
@@ -20,6 +22,7 @@ import type {
   ChecklistItem,
   ClassTimetable,
   ExamScope,
+  Meal,
   Newsletter,
   NoticeAttachment,
   NoticeCategory,
@@ -27,6 +30,7 @@ import type {
   QaItem,
   SchoolNotice,
   TimetableChangeKind,
+  TimetableSlot,
   TimetableOverride,
   Weekday,
 } from '../types';
@@ -1570,7 +1574,7 @@ export async function fetchSchoolEvents(): Promise<AcademicEvent[]> {
     .from('school_events')
     .select('id, title, starts_on, kind')
     .order('starts_on', { ascending: true })
-    .limit(10);
+    .limit(60);
   if (error) throw error;
   type Row = { id: string; title: string; starts_on: string; kind: string };
   return ((data as Row[] | null) ?? []).map((row) => ({
@@ -1580,6 +1584,155 @@ export async function fetchSchoolEvents(): Promise<AcademicEvent[]> {
     dday: ddayFromDate(row.starts_on),
     kind: row.kind === '시험' || row.kind === '행사' || row.kind === '방학' ? row.kind : '기타',
   }));
+}
+
+/* ------------------------------------------------------------------ *
+ * NEIS 동기화 결과 (0017) — 없으면 스냅샷·빈 시간표로 남긴다
+ * ------------------------------------------------------------------ */
+
+function isMissingRelation(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  const message = (error.message ?? '').toLowerCase();
+  return code === '42P01' || code === 'PGRST205' || message.includes('does not exist') || message.includes('schema cache');
+}
+
+function asWeekday(value: string): Weekday | null {
+  if (value === 'mon' || value === 'tue' || value === 'wed' || value === 'thu' || value === 'fri') return value;
+  return null;
+}
+
+function rangesOverlap(from: string, to: string, start: string | null, end: string | null): boolean {
+  if (!start || !end) return false;
+  return from <= end && start <= to;
+}
+
+export async function fetchSyncedMeals(from: string, to: string): Promise<{ synced: boolean; meals: Meal[] }> {
+  const client = requireSupabase();
+  const state = await client.from('neis_sync_state').select('meals_from, meals_to').maybeSingle();
+  if (state.error) {
+    if (isMissingRelation(state.error)) return { synced: false, meals: [] };
+    throw state.error;
+  }
+  const window = state.data as { meals_from: string | null; meals_to: string | null } | null;
+  if (!window || !rangesOverlap(from, to, window.meals_from, window.meals_to)) {
+    return { synced: false, meals: [] };
+  }
+  const { data, error } = await client
+    .from('neis_meals')
+    .select('served_on, meal_type, lines, calorie, note')
+    .gte('served_on', from)
+    .lte('served_on', to)
+    .order('served_on', { ascending: true });
+  if (error) {
+    if (isMissingRelation(error)) return { synced: false, meals: [] };
+    throw error;
+  }
+  type Row = { served_on: string; meal_type: string; lines: unknown; calorie: string; note: string | null };
+  const meals = ((data as Row[] | null) ?? []).map((row) => {
+    const lines = Array.isArray(row.lines) ? row.lines.filter((line): line is string => typeof line === 'string') : [];
+    const dishItems = buildDishItems(lines);
+    return {
+      date: row.served_on,
+      type: row.meal_type || '중식',
+      calories: row.calorie || '',
+      dishes: dishItems.map((dish) => dish.name),
+      dishItems,
+      allergens: extractAllergens(lines),
+      note: row.note || undefined,
+    };
+  });
+  return { synced: true, meals };
+}
+
+export async function fetchSyncedTimetable(grade: number, classNo: number): Promise<{ synced: boolean; slots: TimetableSlot[] }> {
+  const client = requireSupabase();
+  const state = await client.from('neis_sync_state').select('timetable_from').maybeSingle();
+  if (state.error) {
+    if (isMissingRelation(state.error)) return { synced: false, slots: [] };
+    throw state.error;
+  }
+  if (!state.data) return { synced: false, slots: [] };
+  const { data, error } = await client
+    .from('neis_timetable_slots')
+    .select('weekday, period, subject, room')
+    .eq('grade', grade)
+    .eq('class_no', classNo);
+  if (error) {
+    if (isMissingRelation(error)) return { synced: false, slots: [] };
+    throw error;
+  }
+  type Row = { weekday: string; period: number; subject: string; room: string | null };
+  const slots = ((data as Row[] | null) ?? []).flatMap((row) => {
+    const day = asWeekday(row.weekday);
+    if (!day) return [];
+    return [{
+      id: `neis-${day}-${row.period}`,
+      day,
+      period: row.period,
+      subject: row.subject,
+      room: row.room || undefined,
+      source: 'neis' as const,
+    }];
+  });
+  return { synced: true, slots };
+}
+
+export interface SyncedClassSlot {
+  grade: number;
+  classNo: number;
+  day: Weekday;
+  period: number;
+  subject: string;
+}
+
+export async function fetchSyncedTimetableBoard(): Promise<{ synced: boolean; slots: SyncedClassSlot[] }> {
+  const client = requireSupabase();
+  const state = await client.from('neis_sync_state').select('school_id').maybeSingle();
+  if (state.error) {
+    if (isMissingRelation(state.error)) return { synced: false, slots: [] };
+    throw state.error;
+  }
+  if (!state.data) return { synced: false, slots: [] };
+  const { data, error } = await client.from('neis_timetable_slots').select('grade, class_no, weekday, period, subject');
+  if (error) {
+    if (isMissingRelation(error)) return { synced: false, slots: [] };
+    throw error;
+  }
+  type Row = { grade: number; class_no: number; weekday: string; period: number; subject: string };
+  const slots = ((data as Row[] | null) ?? []).flatMap((row) => {
+    const day = asWeekday(row.weekday);
+    if (!day) return [];
+    return [{ grade: row.grade, classNo: row.class_no, day, period: row.period, subject: row.subject }];
+  });
+  return { synced: true, slots };
+}
+
+/** 교장·교감이 이번 달~다음 달 말을 서버 함수로 가져온다. 키는 앱에 없다. */
+export async function requestNeisSync(from: string, to: string): Promise<string> {
+  const client = requireSupabase();
+  const { data, error } = await client.functions.invoke('neis-sync', { body: { from, to } });
+  if (error) throw new Error(await neisSyncError(error));
+  const body = data as { ok?: boolean; message?: string } | null;
+  if (!body || body.ok === false) {
+    throw new Error(body?.message || '나이스에서 가져오지 못했어요. 0017을 적용한 뒤에 다시 시도해 주세요.');
+  }
+  return body.message || '나이스에서 가져왔어요.';
+}
+
+async function neisSyncError(error: unknown): Promise<string> {
+  if (error && typeof error === 'object' && 'context' in error) {
+    const context = (error as { context?: unknown }).context;
+    if (context instanceof Response) {
+      const payload = (await context.clone().json().catch(() => null)) as { message?: string } | null;
+      if (payload?.message) return payload.message;
+    }
+  }
+  const raw = error instanceof Error ? error.message : '';
+  if (/404|not found|failed to send|relay|function/i.test(raw)) {
+    return '나이스 동기화 함수가 아직 없어요. 0017을 적용하고 neis-sync를 배포한 뒤에 가져올 수 있어요.';
+  }
+  return '나이스에서 가져오지 못했어요. 0017 적용과 함수 배포를 확인해 주세요.';
 }
 
 /* ------------------------------------------------------------------ *
