@@ -82,8 +82,8 @@
 - [ ] 당겨서 새로고침 (`RefreshControl`)
 - [ ] 빈 상태 / 로딩 스켈레톤 / 오류 화면
 - [~] 접근성 점검 — 터치 영역 44pt(신고·차단·섹션 액션·탭바), 알약 대비 4.5:1, 헤딩 role, 입력창 글자 확대 대응 완료. TalkBack 실기기 확인은 남음
-- [x] 다크 모드 — `useColors()` + `app.json userInterfaceStyle: automatic` (+`expo-system-ui`). 3탭 전 화면 토큰 전환 완료
-- [ ] 실기기(은찬 폰)에서 3탭 전 화면 확인
+- [x] 다크 모드 — `useColors()` + `app.json userInterfaceStyle: automatic` (+`expo-system-ui`). 5탭 전 화면 토큰 전환 완료
+- [ ] 실기기(은찬 폰)에서 5탭 전 화면 확인
 
 ---
 
