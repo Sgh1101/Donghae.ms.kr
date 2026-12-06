@@ -6,6 +6,7 @@
 
 > **작업 전 필수**: 이 문서 → [`PROGRESS.md`](./PROGRESS.md) → [`README.md`](./README.md) 순서로 읽기.
 > **작업 후 필수**: `PROGRESS.md`의 "작업 로그"와 체크리스트 갱신 → PR 생성.
+> **외부 피드백**: 바깥(Threads `@cyeks_1101` 등)에서 받은 조언은 [`docs/FEEDBACK.md`](./docs/FEEDBACK.md)에 쌓입니다. 작업 전 "반영 대기" 항목도 함께 읽습니다.
 
 ---
 
