@@ -23,7 +23,7 @@ export default function ConnectionBadge({ compact = false }: { compact?: boolean
     text = '서버 연결 확인 중…';
   } else if (auth.configured && !auth.session) {
     icon = 'cloud-done-outline';
-    text = '서버 연결됨 · 로그인하면 실제 데이터가 보여요.';
+    text = '서버 연결됨 · 로그인하면 실제 학교 데이터가 보여요. (지금은 미리보기)';
   } else if (auth.session && auth.profile && auth.status === 'pending') {
     icon = 'hourglass-outline';
     tone = 'pending';
