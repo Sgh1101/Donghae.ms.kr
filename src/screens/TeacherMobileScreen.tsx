@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentProps } from 'react';
 import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Card from '../components/Card';
@@ -17,6 +19,7 @@ import {
   RoleSwitcher,
   SegmentedTabs,
   StatCard,
+  TimetableManagerList,
 } from '../components/TeacherKit';
 import {
   TEACHER_FORMS,
@@ -33,6 +36,7 @@ import {
   type TeacherFormId,
   type TeacherRole,
 } from '../data/teacher';
+import type { RootStackParamList } from '../navigation/types';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -181,6 +185,15 @@ function HomeSection({
       </Card>
 
       <Card style={s.card}>
+        <Text style={s.cardTitle}>TV 보드</Text>
+        <Text style={s.cardCaption}>
+          교무실 PC나 현관 TV에 띄우는 오늘 시간표 화면이에요. 위임받은 시간표 관리자는 보드로 바로 확인해요.
+        </Text>
+        <BoardLinkRow screen="BoardTeachers" label="교무실 보드 · 교사별 오늘 시간표" caption="/board/teachers" icon="tv-outline" />
+        <BoardLinkRow screen="BoardClasses" label="현관 보드 · 학년·반별 오늘 시간표" caption="/board/classes" icon="easel-outline" />
+      </Card>
+
+      <Card style={s.card}>
         <Text style={s.cardTitle}>{caps.viewAllClasses ? '전체 반' : '담당 반'}</Text>
         <View style={s.classRow}>
           {classes.slice(0, 8).map((item) => (
@@ -267,6 +280,10 @@ function ApproveSection({ caps }: { caps: ReturnType<typeof capabilitiesFor> }) 
   return (
     <>
       <Card style={s.card}>
+        <TimetableManagerList canGrant={caps.approveTeachers} compact />
+      </Card>
+
+      <Card style={s.card}>
         <ApprovalGroup
           title="학생 가입 승인"
           caption="담임·교장·교감이 담당 반 학생의 가입을 승인해요. 승인 전에는 반 데이터를 볼 수 없어요."
@@ -296,6 +313,42 @@ function ApproveSection({ caps }: { caps: ReturnType<typeof capabilitiesFor> }) 
         />
       </Card>
     </>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+
+function BoardLinkRow({
+  screen,
+  label,
+  caption,
+  icon,
+}: {
+  screen: 'BoardTeachers' | 'BoardClasses';
+  label: string;
+  caption: string;
+  icon: IconName;
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+
+  return (
+    <Pressable
+      onPress={() => navigation.navigate(screen)}
+      accessibilityRole="link"
+      accessibilityLabel={`${label} 열기 (${caption})`}
+      style={({ pressed }) => [s.formRow, s.formRowLast, pressed && { backgroundColor: c.cardPressed }]}
+    >
+      <View style={s.formRowIcon}>
+        <Ionicons name={icon} size={18} color={c.blueOnSoft} />
+      </View>
+      <View style={s.formRowText}>
+        <Text style={s.formRowTitle}>{label}</Text>
+        <Text style={s.formRowSub}>{caption}</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color={c.tertiaryText} />
+    </Pressable>
   );
 }
 

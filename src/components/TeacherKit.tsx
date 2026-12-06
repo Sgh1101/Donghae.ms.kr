@@ -9,11 +9,13 @@ import {
   CAPABILITY_ROWS,
   capabilitiesFor,
   TEACHER_ROLE_META,
+  teacherRoster,
   type CapabilityRow,
   type TeacherCapabilities,
   type TeacherFormDef,
   type TeacherFormField,
   type TeacherRole,
+  type TeacherRosterEntry,
 } from '../data/teacher';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 
@@ -132,9 +134,138 @@ export function PermissionList({ caps, rows = CAPABILITY_ROWS }: { caps: Teacher
               {row.label}
             </Text>
             {allowed && row.note ? <Pill label={row.note} tone="gray" /> : null}
+            {!allowed && row.noteWhenOff ? (
+              <Text style={s.permissionHint} numberOfLines={1}>
+                {row.noteWhenOff}
+              </Text>
+            ) : null}
           </View>
         );
       })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 시간표 관리자 권한 — 교장·교감이 특정 선생님에게 켜고 끈다
+ * ------------------------------------------------------------------ */
+
+/**
+ * `profiles.can_manage_timetable` 배지 목록 (미리보기)
+ *
+ * - 실제 권한은 서버(RLS)가 강제한다. 여기서 켜고 끄는 값은 화면 상태일 뿐 저장되지 않는다.
+ * - 켤 수 있는 사람은 교장·교감(`canGrant`)뿐이다. 담임·교과는 배지만 확인한다.
+ */
+export function TimetableManagerList({
+  canGrant,
+  compact = false,
+}: {
+  canGrant: boolean;
+  compact?: boolean;
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+  const [roster, setRoster] = useState<TeacherRosterEntry[]>(() => teacherRoster.map((item) => ({ ...item })));
+  const [message, setMessage] = useState('');
+
+  const managerCount = roster.filter((item) => item.canManageTimetable).length;
+
+  const toggle = (entry: TeacherRosterEntry) => {
+    if (!canGrant) {
+      setMessage('교장·교감만 시간표 관리자 권한을 켜고 끌 수 있어요.');
+      return;
+    }
+    setRoster((previous) =>
+      previous.map((item) =>
+        item.id === entry.id ? { ...item, canManageTimetable: !item.canManageTimetable } : item,
+      ),
+    );
+    setMessage(
+      `미리보기 · ${entry.name} 선생님의 시간표 관리자 권한을 ${
+        entry.canManageTimetable ? '껐' : '켰'
+      }어요. 실제 저장은 Supabase 연결 후 set_timetable_manager()가 처리해요.`,
+    );
+  };
+
+  return (
+    <View style={s.managerWrap}>
+      <View style={s.groupHeader}>
+        <View style={s.managerTitleWrap}>
+          <Text style={s.groupTitle}>시간표 관리자 권한</Text>
+          <Text style={s.groupCaption}>
+            특정 선생님에게 전교 시간표(보강·결강·단축·특별실)를 등록할 수 있는 권한을 줘요.
+            교장·교감만 켜고 끌 수 있어요.
+          </Text>
+        </View>
+        <Pill label={`${managerCount}명 위임`} tone={managerCount > 0 ? 'purple' : 'gray'} />
+      </View>
+
+      <View style={s.managerList}>
+        {roster.map((entry, index) => (
+          <View
+            key={entry.id}
+            style={[s.managerRow, index === roster.length - 1 && s.managerRowLast]}
+          >
+            <View style={s.managerAvatar}>
+              <Text style={s.managerAvatarText}>{entry.name.slice(0, 1)}</Text>
+            </View>
+            <View style={s.managerText}>
+              <View style={s.managerNameRow}>
+                <Text style={s.approvalTitle}>{entry.name} 선생님</Text>
+                {entry.canManageTimetable ? (
+                  <Pill label="시간표 관리자" tone="purple" solid />
+                ) : null}
+              </View>
+              <Text style={s.approvalSubtitle}>
+                {entry.subject} · {entry.homeroomClass ? `담임 ${entry.homeroomClass}` : '교과 전담'}
+              </Text>
+            </View>
+            {canGrant ? (
+              <Pressable
+                onPress={() => toggle(entry)}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: entry.canManageTimetable }}
+                accessibilityLabel={`${entry.name} 선생님 시간표 관리자 권한`}
+                style={({ pressed }) => [
+                  s.managerToggle,
+                  entry.canManageTimetable ? s.managerToggleOn : null,
+                  pressed && s.pressed,
+                ]}
+              >
+                <Text
+                  style={[
+                    s.managerToggleText,
+                    entry.canManageTimetable ? s.managerToggleTextOn : null,
+                  ]}
+                >
+                  {entry.canManageTimetable ? '권한 끄기' : '권한 켜기'}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ))}
+      </View>
+
+      {!canGrant ? (
+        <View style={s.managerHint}>
+          <Ionicons name="lock-closed" size={13} color={c.secondaryText} />
+          <Text style={s.managerFootnote}>
+            권한은 교장·교감만 바꿀 수 있어요. 직급을 교장·교감으로 바꾸면 이 화면에서 켜고 끌 수 있어요.
+          </Text>
+        </View>
+      ) : null}
+
+      {!compact ? (
+        <Text style={s.managerFootnote}>
+          위임받은 선생님은 담당 반이 아니어도 전교 시간표 변경을 등록할 수 있어요 (서버 RLS: manages_timetable_of).
+        </Text>
+      ) : null}
+
+      {message ? (
+        <Text accessibilityRole="alert" style={s.formMessage}>
+          {message}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -501,6 +632,50 @@ export function createStyles(c: Palette) {
     permissionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 26 },
     permissionText: { ...typography.subhead, color: c.text, flex: 1 },
     permissionTextOff: { color: c.tertiaryText, textDecorationLine: 'line-through' },
+    permissionHint: { ...typography.caption2, color: c.secondaryText, maxWidth: 130 },
+
+    /* 시간표 관리자 권한 */
+    managerWrap: { gap: spacing.sm },
+    managerTitleWrap: { flex: 1, gap: 2 },
+    managerList: {
+      borderRadius: radius.md,
+      backgroundColor: c.inputFill,
+      paddingHorizontal: spacing.s12,
+    },
+    managerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 58,
+      paddingVertical: spacing.sm,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+    },
+    managerRowLast: { borderBottomWidth: 0 },
+    managerAvatar: {
+      width: 30,
+      height: 30,
+      borderRadius: radius.pill,
+      backgroundColor: c.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    managerAvatarText: { ...typography.footnote, fontWeight: '700', color: c.secondaryText },
+    managerText: { flex: 1, minWidth: 0, gap: 2 },
+    managerNameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+    managerToggle: {
+      minHeight: 34,
+      paddingHorizontal: spacing.s12,
+      borderRadius: radius.pill,
+      backgroundColor: c.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    managerToggleOn: { backgroundColor: c.purpleSoft },
+    managerToggleText: { ...typography.captionBold, color: c.secondaryText },
+    managerToggleTextOn: { color: c.purpleOnSoft },
+    managerHint: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
+    managerFootnote: { ...typography.caption, color: c.secondaryText, lineHeight: 16, flex: 1 },
 
     /* 세그먼트 탭 */
     tabs: { flexDirection: 'row', gap: spacing.xs, backgroundColor: c.inputFill, borderRadius: radius.md, padding: 4 },

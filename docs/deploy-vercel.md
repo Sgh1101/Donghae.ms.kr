@@ -1,15 +1,20 @@
-# 🌐 Vercel 배포 — 동해온 3가지 화면
+# 🌐 Vercel 배포 — 동해온 3가지 화면 + TV 보드 2면
 
 학생용 앱은 Google Play로 나가고, **선생님은 PC 웹 + 모바일 웹**으로 쓴다.
-백엔드는 Supabase 하나이고, 아래 3개 배포는 **같은 저장소·같은 컴포넌트**를 쓰되 진입 화면과 권한이 다르다.
+백엔드는 Supabase 하나이고, 아래 배포는 **같은 저장소·같은 컴포넌트**를 쓰되 진입 화면과 권한이 다르다.
+**교무실·현관 TV 보드**(④⑤)는 로그인 없이 띄워 두는 읽기 전용 화면이며, 교사용 배포(`donghaeon-teacher`)의 라우트다.
 
 | # | 화면 | 누가 | Vercel 배포 | 진입 경로 | 기준 폭 |
 | - | --- | --- | --- | --- | --- |
 | ① | **학생용 앱 웹뷰** | 학생 (승인 후) | `donghaeon-web` | `/` | 390pt (모바일) |
 | ② | **선생님 모바일 화면** | 담임·교과·교장·교감 | `donghaeon-teacher` | `/teacher` | 390~430pt (모바일) |
 | ③ | **선생님 PC 대시보드** | 담임·교과·교장·교감 | `donghaeon-teacher` (같은 배포, 넓은 화면) | `/admin` | 1280pt 이상 (2단 레이아웃) |
+| ④ | **교무실 PC·모니터 보드** | 교무실 (로그인 없이 표시) | `donghaeon-teacher` (같은 배포) | `/board/teachers` | 1440×900 (1920×1080까지 스크롤 없음) |
+| ⑤ | **현관·복도 TV 보드** | 현관·복도 (로그인 없이 표시) | `donghaeon-teacher` (같은 배포) | `/board/classes` | 1440×900 (1920×1080까지 스크롤 없음) |
 
 - ②와 ③은 **같은 배포**의 두 라우트다. `/admin`은 좁은 폭에서 자동으로 **모바일 관리자 모드 1단**으로 접힌다.
+- ④⑤는 **현재 미리보기 데이터**(`src/data/boards.ts`)로 그린다. Supabase Realtime·NEIS 연결 후 같은 화면에 서버 값이 들어간다. 주말에는 다음 수업일(월요일) 시간표를 안내 배지와 함께 보여 준다.
+- `/admin` 사이드바의 **TV 보드 바로가기**가 ④⑤로 연결된다.
 - 로그인은 Supabase Auth 하나. 어느 배포로 들어와도 **RLS가 직급별 권한을 서버에서 강제**한다
   (`supabase/migrations/0001_initial_schema.sql`).
 
@@ -45,7 +50,7 @@ EXPO_PUBLIC_SUPABASE_ANON_KEY=<anon public key>
 
 > `anon` 키는 공개되어도 되는 키다(RLS가 막는다). **`service_role` 키는 절대 웹에 넣지 않는다.**
 
-`vercel.json`이 SPA 딥링크(`/teacher`, `/admin`, `/notice/:id`)를 `index.html`로 되돌린다.
+`vercel.json`이 SPA 딥링크(`/teacher`, `/admin`, `/board/teachers`, `/board/classes`, `/notice/:id`)를 `index.html`로 되돌린다.
 
 ## 배포 순서 (사람이 로그인해서 하는 부분)
 

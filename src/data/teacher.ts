@@ -87,6 +87,12 @@ export interface TeacherCapabilities {
   manageChat: boolean;
   /** 학기·반 설정 */
   manageSchoolSettings: boolean;
+  /**
+   * 전교 시간표 관리 — 교장·교감은 기본으로 갖고,
+   * 교장·교감이 특정 담임·교과 선생님에게 `can_manage_timetable`로 위임할 수 있다.
+   * (위임 여부는 직급이 아니라 사람 단위라 `teacherRoster[].canManageTimetable`에 있다)
+   */
+  manageTimetableAll: boolean;
 }
 
 /** 직급별 권한 — `supabase/migrations/0001_initial_schema.sql`의 RLS 표와 같은 기준 */
@@ -102,6 +108,7 @@ export function capabilitiesFor(role: TeacherRole): TeacherCapabilities {
         manageOwnClasses: true,
         manageChat: true,
         manageSchoolSettings: true,
+        manageTimetableAll: true,
       };
     case 'vice_principal':
       return {
@@ -113,6 +120,7 @@ export function capabilitiesFor(role: TeacherRole): TeacherCapabilities {
         manageOwnClasses: true,
         manageChat: true,
         manageSchoolSettings: false,
+        manageTimetableAll: true,
       };
     case 'homeroom_teacher':
       return {
@@ -124,6 +132,7 @@ export function capabilitiesFor(role: TeacherRole): TeacherCapabilities {
         manageOwnClasses: true,
         manageChat: true,
         manageSchoolSettings: false,
+        manageTimetableAll: false,
       };
     case 'subject_teacher':
     default:
@@ -136,6 +145,7 @@ export function capabilitiesFor(role: TeacherRole): TeacherCapabilities {
         manageOwnClasses: true,
         manageChat: true,
         manageSchoolSettings: false,
+        manageTimetableAll: false,
       };
   }
 }
@@ -146,6 +156,8 @@ export interface CapabilityRow {
   label: string;
   /** 허용일 때 덧붙이는 설명 */
   note?: string;
+  /** 불가일 때 대신 보여 주는 설명 (위임으로 얻을 수 있는 권한 등) */
+  noteWhenOff?: string;
 }
 
 export const CAPABILITY_ROWS: CapabilityRow[] = [
@@ -155,6 +167,12 @@ export const CAPABILITY_ROWS: CapabilityRow[] = [
   { key: 'approveStudents', label: '담임 반 학생 가입 승인' },
   { key: 'viewAllClasses', label: '전체 반 열람' },
   { key: 'manageOwnClasses', label: '담당 반 공지·수행평가·시험범위·시간표 변경' },
+  {
+    key: 'manageTimetableAll',
+    label: '전교 시간표 관리 (보강·결강·단축·특별실)',
+    note: '교장·교감',
+    noteWhenOff: '시간표 관리자로 위임되면 가능',
+  },
   { key: 'manageChat', label: '반 톡 신고 처리·메시지 삭제' },
   { key: 'manageSchoolSettings', label: '학기·반 설정' },
 ];
@@ -369,6 +387,34 @@ export const teacherProfile = {
   /** 교장·교감이 열람하는 전체 반 */
   allClasses: ['1학년 1반', '1학년 2반', '2학년 1반', '2학년 2반', '2학년 3반', '3학년 1반', '3학년 2반'],
 };
+
+/**
+ * 교사 명단 (가상) — 승인·교사 관리 화면에서 시간표 관리자 권한을 켜고 끈다.
+ *
+ * `canManageTimetable`은 직급(role)이 아니라 사람 단위 권한이다.
+ * 실제 저장은 `supabase/migrations/0002_timetable_manager_role.sql`의
+ * `profiles.can_manage_timetable`이며, 켜고 끄는 함수는 `set_timetable_manager()`다.
+ */
+export interface TeacherRosterEntry {
+  id: string;
+  /** 가상 이름 */
+  name: string;
+  subject: string;
+  /** 담임 반 (없으면 교과 전담) */
+  homeroomClass?: string;
+  /** 이 선생님이 가르치는 반 */
+  classes: string[];
+  canManageTimetable: boolean;
+}
+
+export const teacherRoster: TeacherRosterEntry[] = [
+  { id: 'tr-1', name: '김하늘', subject: '국어', homeroomClass: '1학년 1반', classes: ['1학년 1반'], canManageTimetable: false },
+  { id: 'tr-2', name: '이준호', subject: '수학', homeroomClass: '2학년 1반', classes: ['2학년 1반', '2학년 3반'], canManageTimetable: true },
+  { id: 'tr-3', name: '박서연', subject: '영어', homeroomClass: '2학년 3반', classes: ['2학년 1반', '2학년 3반'], canManageTimetable: false },
+  { id: 'tr-4', name: '정민수', subject: '과학', homeroomClass: '3학년 1반', classes: ['3학년 1반', '3학년 2반'], canManageTimetable: false },
+  { id: 'tr-5', name: '최유진', subject: '사회·도덕', homeroomClass: '1학년 2반', classes: ['1학년 2반', '2학년 2반'], canManageTimetable: false },
+  { id: 'tr-6', name: '오세훈', subject: '기술·가정·정보', classes: ['1학년 1반', '1학년 2반', '2학년 3반'], canManageTimetable: false },
+];
 
 export interface PendingStudent {
   id: string;

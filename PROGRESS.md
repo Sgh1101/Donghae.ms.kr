@@ -1,10 +1,10 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(PR #9·#11 머지 · 학생 계정 화면 · NEIS 어댑터 · 교사용 `/teacher`·`/admin` · Supabase 스키마/RLS) + 키링(공통 컴포넌트)**
+> 마지막 갱신: **2026-12-06 · 치즈(시간표 관리자 권한 `can_manage_timetable` · 교무실 `/board/teachers` · 현관 `/board/classes` TV 보드) + 키링(공통 컴포넌트)**
 
-**현재 단계: Phase 3-A·3-B — NEIS 어댑터(`src/data/neisAdapter.ts`) 연결, Supabase 스키마·RLS 초석, 교사용 3화면(`/`·`/teacher`·`/admin`) 라우팅 구현**
-**다음 단계: Supabase 프로젝트 생성·적용 → Auth 가입/승인 연결, NEIS 인증키 발급 → 실데이터 확인, Vercel 배포**
+**현재 단계: Phase 3-A·3-B — NEIS 어댑터·Supabase 스키마/RLS, 교사용 화면(`/`·`/teacher`·`/admin`)과 **TV 보드 2종(`/board/teachers`·`/board/classes`)**까지 라우팅 구현, 특정 교사 **시간표 관리자 권한**(`profiles.can_manage_timetable`, 마이그레이션 `0002`)**
+**다음 단계: Supabase 프로젝트 생성·적용(`0001`+`0002`) → Auth 가입/승인 연결, NEIS 인증키 발급 → 실데이터 확인, Vercel 배포**
 
 > 🎯 **제품 정의(회장님 지시)**: 학생이 **다른 앱(컴시간알리미·교육청 앱)을 따로 켜지 않아도** `동해온` 하나에서 **시간표 · 급식 · 학교/반 공지 · 가정통신문 · 교장 선생님 말씀 · 학사일정 · 수행평가 · 시험범위 · 제출물 · 반 톡**까지 모두 해결되는 **올인원** 구조.
 
@@ -49,13 +49,15 @@
 | `student` 학생 | 학교 공지·가정통신문·학사일정·교장 말씀 **읽기** | 자기 반 **읽기**, 제출 체크·Q&A·반 톡 쓰기 | ✕ |
 | 승인 전(`pending`) | ✕ | ✕ | **대기 화면만** (본인 프로필·멤버십 1행) |
 
-### 배포 경로 3화면 (Vercel)
+### 배포 경로 3화면 + TV 보드 2면 (Vercel)
 
 | # | 화면 | 진입 경로 | 기준 폭 | 설정 |
 | - | --- | --- | --- | --- |
 | ① | **학생용 앱 웹뷰** | `/` | 390pt | Vercel 프로젝트 `donghaeon-web` |
 | ② | **선생님 모바일 화면** | `/teacher` | 390~430pt | Vercel 프로젝트 `donghaeon-teacher` |
 | ③ | **선생님 PC 대시보드** | `/admin` | 1280pt+ (2단, 좁으면 ②로 자동 전환) | ②와 같은 배포의 라우트 |
+| ④ | **교무실 PC·모니터 보드** | `/board/teachers` | 1440×900 (1920×1080까지 스크롤 없이) | 교사별 오늘 시간표 + 보강·결강·단축·특별실 |
+| ⑤ | **현관·복도 TV 보드** | `/board/classes` | 1440×900 (1920×1080까지 스크롤 없이) | 학년 탭 + 반별 카드 1~7교시 |
 
 - 빌드: `npx expo export --platform web --output-dir dist` · `vercel.json`의 SPA rewrite로 딥링크 유지
 - 환경 변수: `EXPO_PUBLIC_SUPABASE_URL` · `EXPO_PUBLIC_SUPABASE_ANON_KEY` (`service_role` 금지)
@@ -138,6 +140,10 @@
 - [x] 공지 상세·질문 폼은 `Screen`/`GradientBackdrop` 및 `Card`/`Glass`를 사용하고, Liquid Glass 테마 토큰·다크 모드를 적용
 - [x] **교사용 3화면 라우팅**: React Navigation `linking`으로 `/`(학생 5탭)·`/teacher`(선생님 모바일 390~430pt)·`/admin`(선생님 PC 대시보드, 1280px 이상 2단 · 좁으면 1단) 분리 — `vercel.json` SPA rewrite와 함께 동작
 - [x] **교사용 화면 UI (미리보기)**: 직급 4종(교장·교감·담임·교과) 전환 배지·권한 목록, 공지·가정통신문·수행평가·시험범위·시간표 변경 등록 폼(대상 선택지는 직급 권한으로 필터), 학생·교사 승인 대기 목록, 교장 말씀 작성은 `principal`/`vice_principal`만 활성 — Liquid Glass 토큰 재사용 (`src/screens/TeacherMobileScreen.tsx`·`AdminDashboardScreen.tsx`·`src/components/TeacherKit.tsx`)
+- [x] **교무실 PC·모니터 보드 `/board/teachers`**: 오늘 날짜·요일·현재 교시·변경 건수(20초 갱신), 교사 9명 × 1~7교시 매트릭스(반·과목·교실), 보강(파랑)·결강(빨강)·단축(주황)·특별실(보라) 칸 강조, 오른쪽 오늘 변경 요약(시간·반·사유)+범례. 1440×900·1920×1080에서 스크롤 없이 표시(`src/screens/BoardTeachersScreen.tsx`, `src/data/boards.ts`)
+- [x] **현관·복도 TV 보드 `/board/classes`**: 학년 필터(전체 7 / 1학년 2 / 2학년 3 / 3학년 2), 반별 카드(담임·1~7교시 과목·교사·교실·시각), 변경 칸 색상 강조, 마지막 줄 카드 폭 자동 확장. 1440×900·1920×1080 스크롤 없음(`src/screens/BoardClassesScreen.tsx`)
+- [x] **보드 공통 조각** `src/components/BoardKit.tsx` — 보드 머리(날짜·현재 교시·요약·시계), 변경 색·범례, 20초 시계 훅. 교사용 `/admin` 사이드바·상단 아래 **TV 보드 바로가기**(`/board/teachers`·`/board/classes`), `/teacher` 홈에도 링크 카드
+- [x] **시간표 관리자 권한 UI**: `/admin` 승인 관리·`/teacher` 승인 탭에 **"시간표 관리자 권한"** 목록 — 교장·교감이 선생님별로 켜고 끄기(미리보기), 위임된 선생님에는 `시간표 관리자` 배지, 직급별 권한 표에 **전교 시간표 관리(위임)** 행 추가
 - [ ] 교사용 화면 Supabase Auth·RLS 실연결 (저장·승인·알림)
 - [ ] 교사 작성 공통 폼: **공지 · 가정통신문 · 수행평가 · 시험범위 · 시간표 변경(보강/결강/단축)** — PC 웹과 모바일 관리자 모드가 같은 컴포넌트·훅을 쓰고, 저장 즉시 Realtime으로 학생 앱에 반영
 - [ ] 교사 편집 충돌 표시(다른 교사가 같은 항목을 먼저 저장한 경우) · 저장 실패 재시도 · 초안(draft) 상태
@@ -166,6 +172,7 @@
 - [ ] (선택) 학교 홈페이지 게시판 수집: 공지·가정통신문 **목록 HTML 파싱 → 새 글 감지 → 관리자 승인 후 게시**. 학년·반 게시판은 로그인 필요(비회원 열람 불가) → 자동 수집 불가, 직접 입력
 
 ### 3-B. 백엔드 · 계정 · 권한 (Supabase, 두 앱이 공유)
+- [x] **특정 선생님 시간표 관리 권한**(`supabase/migrations/0002_timetable_manager_role.sql`): `profiles.can_manage_timetable boolean not null default false` + 부분 인덱스, `can_manage_timetable()`(내가 위임받았는지)·`manages_timetable_of(class_id)`(같은 학교 반만)·`set_timetable_manager(profile, enabled)`(교장·교감 전용, 담임·교과만 대상) 함수, `guard_profile_privileges()` 트리거에 권한 열 변경 차단 추가, `timetable_overrides` RLS에 위임 교사 select·write 정책 보완. pglast(PostgreSQL 18 파서) 22문장 구문 검증
 - [x] **스키마·RLS 초석**: `supabase/migrations/0001_initial_schema.sql` — `schools`·`classes`·`profiles`·`memberships`·`notices`·`newsletters`·`assessments`·`exam_scopes`·`timetable_overrides`·`principal_messages`·`school_events`·`submissions`·`messages`·`message_reports`·`user_blocks`, 직급 5종 enum·승인 상태 enum, `can_read_class`/`can_write_class`/`is_homeroom_of` 헬퍼, 전 테이블 RLS, Realtime publication
 - [ ] **Supabase 프로젝트 생성·마이그레이션 적용** (`supabase link` → `supabase db push`) + **Auth**(교사·학생 이메일/비번) + **Realtime**(반별 채널 구독) 클라이언트 연결
 - [ ] **RLS 스모크 테스트**: 승인 전 학생은 반 데이터 0행 / 담임은 담당 반만 쓰기 / 교과는 배정 반만 / 교감·교장은 전체 — 실제 Supabase(또는 로컬 PG)에서 확인
@@ -250,6 +257,9 @@
 
 ## ⚠️ 알려진 이슈 / 주의
 
+- **TV 보드(`/board/teachers`·`/board/classes`)는 미리보기 데이터**입니다. 교사·학급·변경 내역은 `src/data/boards.ts`의 더미이고, Supabase Realtime·NEIS 연결 후 서버 값으로 바뀝니다. 주말에는 "다음 수업일(월요일)" 시간표를 `다음 수업일` 배지와 함께 보여 줍니다(교무실·현관 TV에서 주말에 빈 화면을 피하려는 선택).
+- 보드는 **1440×900·1920×1080에서 스크롤 없이** 보이도록 줄 높이를 화면 높이에 맞춰 계산합니다. 1280×800 노트북에서는 현관 보드가 3줄이 되어 세로 스크롤이 생깁니다(TV 기준 아님).
+- **시간표 관리자 권한 토글은 화면 상태만** 바꿉니다. 실제 저장·회수는 Supabase 연결 후 `set_timetable_manager()`가 처리하며, 서버 RLS(`manages_timetable_of`)가 최종 판정합니다.
 - **관리자 코드·알림·공지 등록 버튼은 화면만** 있고 실제 동작은 Phase 3입니다. (누르면 안내 Alert) — Phase 3에서 **계정·역할 기반**(학생 승인 / 교사 승인)으로 교체합니다.
 - **학생 계정 화면은 미리보기 전용**입니다. Supabase Auth 가입·로그인, 승인 요청/상태 조회, 비밀번호 변경은 Phase 3-B 연결 전에는 동작하지 않으며 입력값을 저장하지 않습니다.
 - **교사용 `동해온 교사용`은 화면·라우팅까지 구현**됐고(`/teacher`·`/admin`), 저장·승인·알림은 Supabase Auth·RLS 연결 전이라 **입력값을 저장하지 않는 미리보기**입니다. 직급 전환은 화면 미리보기용 스위치이며 실제 권한은 서버 RLS가 강제합니다.
@@ -302,3 +312,4 @@
 | 2026-12-06 | 치즈 | **교사용 `/teacher`·`/admin` 화면**: 직급 4종 권한 배지·전환 미리보기, 등록 폼 미리보기(공지·가정통신문·수행평가·시험범위·시간표 변경·교장 말씀), 학생·교사 승인 대기 목록, PC 1280px 이상 2단/좁은 화면 1단 — 헤드리스 Chrome 390×844·1440×900·1024×900 캡처로 검수 |
 | 2026-12-06 | 치즈 | **교사용 PC 웹 + 앱 양쪽 작성 지원 스펙 추가**: 학생용 `동해온` / 교사용 `동해온 교사용`(PC 웹 대시보드 + 모바일 관리자 모드) **앱 단위 분리·백엔드만 공유**, 교사 추가·승인·담당 반/과목, 학생 학번·비번 가입·승인, 학기/반 설정, Supabase(Auth·Postgres·RLS·Realtime) 영구 운영 — `PROGRESS.md` Phase 2-B / 3-B / 4 반영 | Phase 2·3 |
 | 2026-12-06 | 큐 | `feat/student-account-flows`: 학생 가입·로그인·승인 대기·내 정보/비밀번호 설정 화면 미리보기와 설정 탭 내비게이션 추가; 입력값 미저장·서버 미연결을 화면에 고지. `tsc`, Expo Doctor 20/20, Web/Android export 통과 | Phase 2-B |
+| 2026-12-06 | 치즈 | **시간표 관리자 권한 + TV 보드 2종**(`feat/timetable-manager-and-tv-boards`): `0002_timetable_manager_role.sql`(`can_manage_timetable`·`set_timetable_manager`·RLS, pglast 22문장 통과), `/board/teachers`(교사 9명 × 1~7교시·변경 강조·변경 요약), `/board/classes`(학년 필터·반별 카드 7개), `/admin`·`/teacher` 권한 위임 UI와 보드 바로가기. `tsc` 0건 · Expo Doctor 20/20 · Android/Web export · 헤드리스 Chrome 1440×900 스크린샷 검수 | Phase 2·3 |

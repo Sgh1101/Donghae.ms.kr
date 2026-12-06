@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Card from '../components/Card';
@@ -16,6 +18,7 @@ import {
   RoleBadge,
   RoleSwitcher,
   StatCard,
+  TimetableManagerList,
 } from '../components/TeacherKit';
 import {
   TEACHER_FORMS,
@@ -33,6 +36,7 @@ import {
   type TeacherFormId,
   type TeacherRole,
 } from '../data/teacher';
+import type { RootStackParamList } from '../navigation/types';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -73,6 +77,7 @@ export default function AdminDashboardScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isWide = width >= ADMIN_WIDE_BREAKPOINT;
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const [role, setRole] = useState<TeacherRole>('principal');
   const [menu, setMenu] = useState<MenuKey>('home');
@@ -133,6 +138,7 @@ export default function AdminDashboardScreen() {
                 </View>
                 <MenuList role={role} menu={menu} onSelect={setMenu} />
               </Card>
+              <BoardLinksCard onOpen={(screen) => navigation.navigate(screen)} />
             </View>
           ) : (
             <>
@@ -140,6 +146,7 @@ export default function AdminDashboardScreen() {
               <Card style={s.chipCard}>
                 <MenuChips role={role} menu={menu} onSelect={setMenu} />
               </Card>
+              <BoardLinksCard onOpen={(screen) => navigation.navigate(screen)} compact />
             </>
           )}
 
@@ -159,7 +166,9 @@ export default function AdminDashboardScreen() {
               ) : null}
 
               {menu === 'approvals' ? (
-                <View style={[s.approvalGrid, isWide ? s.approvalGridWide : null]}>
+                <View style={s.approvalStack}>
+                  <TimetableManagerList canGrant={caps.approveTeachers} />
+                  <View style={[s.approvalGrid, isWide ? s.approvalGridWide : null]}>
                   <ApprovalGroup
                     title="학생 가입 승인"
                     caption="담임·교장·교감이 담당 반 학생 가입을 승인해요. 승인 전에는 반 데이터가 보이지 않아요."
@@ -184,6 +193,7 @@ export default function AdminDashboardScreen() {
                       meta: '담당 반·과목 지정은 승인 후',
                     }))}
                   />
+                  </View>
                 </View>
               ) : null}
             </Card>
@@ -193,6 +203,7 @@ export default function AdminDashboardScreen() {
                 {isWide ? 'PC 대시보드 · 1280px 이상 2단 레이아웃' : '좁은 화면 · 모바일 관리자 모드 1단으로 전환'}
               </Text>
               <Text style={s.footerText}>모바일 화면은 /teacher 에서 열 수 있어요.</Text>
+              <Text style={s.footerText}>보드: /board/teachers · /board/classes</Text>
             </View>
           </View>
         </View>
@@ -328,6 +339,79 @@ function MenuChips({
         );
       })}
     </ScrollView>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * TV 보드 바로가기 — 교무실(`/board/teachers`) · 현관(`/board/classes`)
+ * ------------------------------------------------------------------ */
+
+const BOARD_LINKS: {
+  screen: 'BoardTeachers' | 'BoardClasses';
+  label: string;
+  caption: string;
+  icon: IconName;
+  path: string;
+}[] = [
+  {
+    screen: 'BoardTeachers',
+    label: '교무실 TV 보드',
+    caption: '교사별 오늘 시간표 · 변경 현황',
+    icon: 'tv-outline',
+    path: '/board/teachers',
+  },
+  {
+    screen: 'BoardClasses',
+    label: '현관 TV 보드',
+    caption: '학년·반별 오늘 시간표',
+    icon: 'easel-outline',
+    path: '/board/classes',
+  },
+];
+
+function BoardLinksCard({
+  onOpen,
+  compact = false,
+}: {
+  onOpen: (screen: 'BoardTeachers' | 'BoardClasses') => void;
+  compact?: boolean;
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <Card style={[s.sideCard, compact ? s.boardCardCompact : null]}>
+      <View style={s.sideHeaderRow}>
+        <Text style={s.sideCardTitle}>TV 보드 바로가기</Text>
+        <Pill label="1440×900" tone="gray" />
+      </View>
+      <View style={compact ? s.boardRowCompact : s.boardList}>
+        {BOARD_LINKS.map((link) => (
+          <Pressable
+            key={link.screen}
+            onPress={() => onOpen(link.screen)}
+            accessibilityRole="link"
+            accessibilityLabel={`${link.label} 열기 (${link.path})`}
+            style={({ pressed }) => [
+              s.boardLink,
+              compact ? s.boardLinkCompact : null,
+              pressed && s.pressed,
+            ]}
+          >
+            <View style={s.boardIcon}>
+              <Ionicons name={link.icon} size={16} color={c.blueOnSoft} />
+            </View>
+            <View style={s.boardText}>
+              <Text style={s.boardLabel}>{link.label}</Text>
+              <Text style={s.boardCaption} numberOfLines={1}>
+                {link.caption} · {link.path}
+              </Text>
+            </View>
+            <Ionicons name="open-outline" size={14} color={c.tertiaryText} />
+          </Pressable>
+        ))}
+      </View>
+    </Card>
   );
 }
 
@@ -493,6 +577,33 @@ function createStyles(c: Palette) {
     roleHintText: { ...typography.caption, color: c.secondaryText, flex: 1, lineHeight: 16 },
     approvalGrid: { gap: spacing.s24 },
     approvalGridWide: { flexDirection: 'row', alignItems: 'flex-start' },
+    approvalStack: { gap: spacing.s24 },
+
+    boardCardCompact: { paddingVertical: spacing.sm },
+    boardList: { gap: spacing.xs },
+    boardRowCompact: { flexDirection: 'row', gap: spacing.xs, flexWrap: 'wrap' },
+    boardLink: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      minHeight: 44,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xs,
+      borderRadius: radius.sm,
+      backgroundColor: c.blueSoft,
+    },
+    boardLinkCompact: { flex: 1, minWidth: 150, backgroundColor: c.inputFill },
+    boardIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: radius.sm,
+      backgroundColor: c.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    boardText: { flex: 1, minWidth: 0, gap: 1 },
+    boardLabel: { ...typography.footnote, fontWeight: '700', color: c.text },
+    boardCaption: { ...typography.caption2, color: c.secondaryText },
 
     pressed: { opacity: 0.7 },
   });
