@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import Card from '../components/Card';
 import ListRow from '../components/ListRow';
+import OfficeHoursCard from '../components/OfficeHoursCard';
 import Pill from '../components/Pill';
 import ProgressBar from '../components/ProgressBar';
 import Screen from '../components/Screen';
@@ -193,6 +194,10 @@ export default function AdminSettingsHomeScreen() {
             : '학부모 계정으로 가입하면 승인 후 자동으로 학부모 화면으로 열려요. 지금은 미리보기 전환이에요.'}
         </Text>
       </Card>
+
+      {/* 선생님 개인톡 상담 시간 (근무시간 외 자동 안내) */}
+      <SectionHeader title="선생님 개인톡" caption="상담 가능 시간 · 근무시간 외 자동 안내" />
+      <OfficeHoursCard />
 
       {/* 관리자 모드 */}
       <Card style={styles.adminCard}>
@@ -450,8 +455,8 @@ export default function AdminSettingsHomeScreen() {
             <Text style={styles.checkText}>공지 Q&A 신고 · 차단 버튼 UI</Text>
           </View>
           <View style={styles.checkItem}>
-            <Ionicons name="ellipse-outline" size={16} color={c.tertiaryText} />
-            <Text style={styles.checkTextPending}>개인정보처리방침 · 데이터 안전 작성</Text>
+            <Ionicons name="checkmark-circle" size={16} color={c.green} />
+            <Text style={styles.checkText}>개인정보처리방침 · 계정 탈퇴 · 14세 미만 보호자 동의</Text>
           </View>
           <View style={styles.checkItem}>
             <Ionicons name="ellipse-outline" size={16} color={c.tertiaryText} />
@@ -466,9 +471,15 @@ export default function AdminSettingsHomeScreen() {
         <ListRow title="버전" trailing={<Text style={styles.valueText}>0.1.0 (1)</Text>} />
         <ListRow
           title="개인정보처리방침"
-          subtitle="출시 전 공개 주소로 연결됩니다"
+          subtitle="수집 항목·보관·파기·문의처"
           showChevron
-          onPress={() => showComingSoon('개인정보처리방침')}
+          onPress={() => navigation.navigate('Privacy')}
+        />
+        <ListRow
+          title="계정 탈퇴"
+          subtitle="요청·확인 후 7일 안 처리"
+          showChevron
+          onPress={() => navigation.navigate('Privacy')}
         />
         <ListRow
           title="이용약관"

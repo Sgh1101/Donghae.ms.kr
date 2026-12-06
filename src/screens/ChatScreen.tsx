@@ -5,6 +5,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,11 +19,16 @@ import Glass from '../components/Glass';
 import GradientBackdrop from '../components/GradientBackdrop';
 import Pill, { type PillTone } from '../components/Pill';
 import {
-  chatMessages as sampleChatMessages,
   classChatMemberCount,
-  classChatNotice,
   schoolProfile,
 } from '../data/sample';
+import {
+  CHAT_ROOMS,
+  DIRECT_TEACHERS,
+  directRoomOf,
+  type ChatRoom,
+} from '../data/chatRooms';
+import { useOfficeHours } from '../data/officeHours';
 import { useKeyboardVisible } from '../utils/useKeyboardVisible';
 import { useClassChat } from '../data/useClassChat';
 import { useAuth } from '../state/AuthProvider';
@@ -114,17 +120,41 @@ export default function ChatScreen() {
   const styles = useMemo(() => createStyles(c), [c]);
   const auth = useAuth();
   const chat = useClassChat();
+  const office = useOfficeHours();
 
-  /** 서버에 연결되지 않았을 때 쓰는 미리보기 대화 */
-  const [previewMessages, setPreviewMessages] = useState<ChatMessage[]>(sampleChatMessages);
-  const messages = chat.enabled ? chat.messages : previewMessages;
-  // 화면 코드는 하나로 유지하고, 서버/미리보기 중 어느 저장소에 쓸지만 바꾼다.
+  /** 지금 보고 있는 방 — 'class'가 기본, 선생님 1:1은 'direct-<teacherId>' */
+  const [activeRoomId, setActiveRoomId] = useState('class');
+  /** 방별 대화 (서버에 없는 방은 화면 상태로만 유지) */
+  const [threads, setThreads] = useState<Record<string, ChatMessage[]>>(() =>
+    Object.fromEntries(CHAT_ROOMS.map((room) => [room.id, room.messages])),
+  );
+  const [teacherPickerOpen, setTeacherPickerOpen] = useState(false);
+
+  const activeRoom: ChatRoom = useMemo(() => {
+    const found = CHAT_ROOMS.find((room) => room.id === activeRoomId);
+    if (found) return found;
+    const teacherId = activeRoomId.replace(/^direct-/, '');
+    const teacher = DIRECT_TEACHERS.find((item) => item.id === teacherId);
+    return teacher ? directRoomOf(teacher) : CHAT_ROOMS[0];
+  }, [activeRoomId]);
+  const isClassRoom = activeRoom.kind === 'class';
+  const isDirectRoom = activeRoom.kind === 'direct';
+
+  /** 반 톡(기본방)이 서버와 연결되지 않았을 때는 샘플 대화가 threads['class']에 들어 있다. */
+  const messages = isClassRoom && chat.enabled ? chat.messages : threads[activeRoom.id] ?? [];
   const setMessages = useCallback<React.Dispatch<React.SetStateAction<ChatMessage[]>>>(
     (updater) => {
-      if (chat.enabled) chat.setMessages(updater);
-      else setPreviewMessages(updater);
+      if (isClassRoom && chat.enabled) {
+        chat.setMessages(updater);
+        return;
+      }
+      setThreads((previous) => {
+        const current = previous[activeRoom.id] ?? [];
+        const next = typeof updater === 'function' ? updater(current) : updater;
+        return { ...previous, [activeRoom.id]: next };
+      });
     },
-    [chat.enabled, chat.setMessages],
+    [isClassRoom, chat.enabled, chat.setMessages, activeRoom.id],
   );
   const [draft, setDraft] = useState('');
   const [noticeExpanded, setNoticeExpanded] = useState(false);
@@ -157,6 +187,22 @@ export default function ChatScreen() {
     statusTimer.current = setTimeout(() => setStatus(null), 6000);
   }, []);
 
+  /** 방 전환 — 검색·입력·차단 숨김을 방마다 초기화한다 */
+  const openRoom = (roomId: string, room?: ChatRoom) => {
+    if (room) {
+      setThreads((previous) =>
+        previous[room.id] ? previous : { ...previous, [room.id]: room.messages },
+      );
+    }
+    setActiveRoomId(roomId);
+    setDraft('');
+    setQuery('');
+    setSearchOpen(false);
+    setStatus(null);
+    setTeacherPickerOpen(false);
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 60);
+  };
+
   // 서버 오류(권한·네트워크)는 대화 위 안내 문구로 보여 준다.
   useEffect(() => {
     if (chat.error) showStatus(chat.error);
@@ -179,10 +225,11 @@ export default function ChatScreen() {
   const handleSend = () => {
     const text = draft.trim();
     if (!text) return;
-    if (chat.enabled) {
+    if (isClassRoom && chat.enabled) {
       // 서버 모드: 보낸 즉시 말풍선을 그리고, 저장 실패하면 훅이 되돌린다.
       void chat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
     } else {
+      const sentAt = nowHHMM();
       setMessages((prev) => [
         ...prev,
         {
@@ -191,12 +238,32 @@ export default function ChatScreen() {
           authorName: '나',
           role: 'student',
           text,
-          createdAt: nowHHMM(),
+          createdAt: sentAt,
           isMine: true,
           // 방금 보낸 메시지는 나를 뺀 인원이 아직 읽지 않았다
-          unread: Math.max(classChatMemberCount - 1, 1),
+          unread: isClassRoom ? Math.max(classChatMemberCount - 1, 1) : 1,
         },
       ]);
+
+      // 선생님 1:1 개인톡이 근무시간 외면 자동 안내를 바로 남긴다.
+      if (isDirectRoom && office.outOfOfficeNotice) {
+        const autoNotice = office.outOfOfficeNotice;
+        setTimeout(() => {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `auto-${Date.now()}`,
+              authorId: 'system',
+              authorName: '자동 안내',
+              role: 'student',
+              text: autoNotice,
+              createdAt: nowHHMM(),
+              unread: 0,
+            },
+          ]);
+        }, 350);
+        showStatus('근무시간 외라 자동 안내를 함께 남겼어요. 다음 근무시간에 확인 후 답변드려요.');
+      }
     }
     setDraft('');
     setQuery('');
@@ -475,10 +542,16 @@ export default function ChatScreen() {
         <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
           <View style={styles.headerText}>
             <Text style={styles.title} accessibilityRole="header">
-              반 톡
+              {isClassRoom ? '반 톡' : activeRoom.name}
             </Text>
-            <Text style={styles.subtitle}>
-              {chat.enabled ? `${auth.classLabel ?? '내 반'} · 실시간 연결` : `${schoolProfile.classLabel} · ${classChatMemberCount}명`}
+            <Text style={styles.subtitle} numberOfLines={1}>
+              {isClassRoom
+                ? chat.enabled
+                  ? `${auth.classLabel ?? '내 반'} · 실시간 연결`
+                  : `${schoolProfile.classLabel} · ${classChatMemberCount}명`
+                : isDirectRoom
+                  ? `${activeRoom.teacher?.subject ?? ''} · 상담 ${office.hours.start}~${office.hours.end}`
+                  : `${activeRoom.description} · ${activeRoom.memberCount}명`}
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -520,6 +593,57 @@ export default function ChatScreen() {
           </View>
         </View>
 
+        {/* 방 전환 바 — 반 톡(기본) / 교사 단톡 / 임원방 / 동아리 / 선생님 1:1 */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.roomScroll}
+          contentContainerStyle={styles.roomBar}
+          accessibilityLabel="대화방 선택"
+        >
+          {CHAT_ROOMS.map((room) => {
+            const selected = room.id === activeRoom.id;
+            return (
+              <Pressable
+                key={room.id}
+                onPress={() => openRoom(room.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`${room.name} 방으로 이동`}
+                style={({ pressed }) => [
+                  styles.roomChip,
+                  selected && styles.roomChipOn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={[styles.roomChipText, selected && styles.roomChipTextOn]}>
+                  {room.shortName}
+                </Text>
+              </Pressable>
+            );
+          })}
+          <Pressable
+            onPress={() => setTeacherPickerOpen(true)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: isDirectRoom }}
+            accessibilityLabel="선생님 1:1 개인톡 열기"
+            style={({ pressed }) => [
+              styles.roomChip,
+              isDirectRoom && styles.roomChipOn,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name="person-circle-outline"
+              size={14}
+              color={isDirectRoom ? c.blueOnSoft : c.secondaryText}
+            />
+            <Text style={[styles.roomChipText, isDirectRoom && styles.roomChipTextOn]}>
+              개인톡
+            </Text>
+          </Pressable>
+        </ScrollView>
+
         {/* 검색창 — 돋보기를 누르면 제목 아래로 슬림하게 내려온다 */}
         {searchOpen ? (
           <View style={styles.searchRow}>
@@ -551,32 +675,34 @@ export default function ChatScreen() {
           </View>
         ) : null}
 
-        {/* 상단 고정 공지 배너 — 탭하면 펼치기/접기 (색을 얹은 유리) */}
-        <Glass
-          style={styles.notice}
-          cornerRadius={radius.md}
-          intensity={15}
-          veil={c.noticeGlass}
-          padded={false}
-        >
-          <Pressable
-            onPress={() => setNoticeExpanded((prev) => !prev)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: noticeExpanded }}
-            accessibilityLabel={`우리 반 공지: ${classChatNotice.text}`}
-            style={({ pressed }) => [styles.noticeInner, pressed && styles.pressed]}
+        {/* 상단 고정 공지 배너 — 방에 공지가 있을 때만 (탭하면 펼치기/접기) */}
+        {activeRoom.notice ? (
+          <Glass
+            style={styles.notice}
+            cornerRadius={radius.md}
+            intensity={15}
+            veil={c.noticeGlass}
+            padded={false}
           >
-            <Ionicons name="megaphone" size={16} color={c.orangeOnSoft} />
-            <Text style={styles.noticeText} numberOfLines={noticeExpanded ? undefined : 1}>
-              {classChatNotice.text}
-            </Text>
-            <Ionicons
-              name={noticeExpanded ? 'chevron-up' : 'chevron-down'}
-              size={16}
-              color={c.orangeOnSoft}
-            />
-          </Pressable>
-        </Glass>
+            <Pressable
+              onPress={() => setNoticeExpanded((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: noticeExpanded }}
+              accessibilityLabel={`${activeRoom.name} 공지: ${activeRoom.notice.text}`}
+              style={({ pressed }) => [styles.noticeInner, pressed && styles.pressed]}
+            >
+              <Ionicons name="megaphone" size={16} color={c.orangeOnSoft} />
+              <Text style={styles.noticeText} numberOfLines={noticeExpanded ? undefined : 1}>
+                {activeRoom.notice.text}
+              </Text>
+              <Ionicons
+                name={noticeExpanded ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color={c.orangeOnSoft}
+              />
+            </Pressable>
+          </Glass>
+        ) : null}
 
         <FlatList
           ref={listRef}
@@ -642,6 +768,17 @@ export default function ChatScreen() {
           </View>
         ) : null}
 
+        {/* 선생님 근무시간 안내 — 1:1 개인톡에서 근무시간 외에만 보여 준다 */}
+        {isDirectRoom && office.outOfOfficeNotice ? (
+          <View style={styles.officeBanner} accessibilityLiveRegion="polite">
+            <Ionicons name="moon-outline" size={16} color={c.orangeOnSoft} />
+            <View style={styles.officeBannerText}>
+              <Text style={styles.officeBannerTitle}>근무시간 외</Text>
+              <Text style={styles.officeBannerBody}>{office.outOfOfficeNotice}</Text>
+            </View>
+          </View>
+        ) : null}
+
         {/* 입력창 + 전송 — 1줄 44pt 유리 알약, 탭바 바로 위에 뜬다 (키보드가 열리면 탭바 자리만큼 띄우지 않는다) */}
         <View
           style={[
@@ -692,6 +829,60 @@ export default function ChatScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      {/* 선생님 1:1 개인톡 고르기 — 선생님을 고르면 그 선생님과의 방으로 이동 */}
+      <Modal
+        visible={teacherPickerOpen}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setTeacherPickerOpen(false)}
+      >
+        <Pressable
+          style={styles.overlay}
+          onPress={() => setTeacherPickerOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="선생님 1:1 닫기"
+        >
+          <Pressable
+            style={[styles.sheet, { paddingBottom: insets.bottom + spacing.md }]}
+            onPress={() => undefined}
+          >
+            <View style={styles.sheetHandle} />
+            <Text style={styles.sheetTitle}>선생님 1:1 개인톡</Text>
+            <Text style={styles.sheetCaption}>
+              상담 가능 시간 {office.hours.start}~{office.hours.end} · 근무시간 외에는 자동 안내를 남겨요.
+            </Text>
+            {DIRECT_TEACHERS.map((teacher) => {
+              const roomId = `direct-${teacher.id}`;
+              const selected = activeRoom.id === roomId;
+              return (
+                <Pressable
+                  key={teacher.id}
+                  onPress={() => openRoom(roomId, directRoomOf(teacher))}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={`${teacher.name} 1:1 개인톡 열기, ${teacher.subject}`}
+                  style={({ pressed }) => [styles.teacherRow, pressed && styles.pressed]}
+                >
+                  <View style={styles.teacherAvatar}>
+                    <Text style={styles.teacherAvatarText}>{teacher.name.slice(0, 1)}</Text>
+                  </View>
+                  <View style={styles.teacherText}>
+                    <Text style={styles.teacherName}>{teacher.name}</Text>
+                    <Text style={styles.teacherSub}>{teacher.subject}</Text>
+                  </View>
+                  {selected ? <Pill label="열림" tone="blue" /> : null}
+                  <Ionicons name="chevron-forward" size={16} color={c.tertiaryText} />
+                </Pressable>
+              );
+            })}
+            <Text style={styles.pickerNote}>
+              개인톡은 선생님과 나만 볼 수 있고, 근무시간 외 메시지는 다음 근무시간에 확인해요.
+            </Text>
+          </Pressable>
+        </Pressable>
+      </Modal>
 
       {/* 메시지 메뉴 (반응·신고·차단·삭제) — 화면 아래에서 올라오는 시트 */}
       <Modal
@@ -947,6 +1138,117 @@ function createStyles(c: Palette) {
       color: c.text,
     },
 
+    /* 방 전환 바 — 가로 스크롤 칩 (높이를 고정해 목록을 밀어내지 않게) */
+    roomScroll: {
+      flexGrow: 0,
+      flexShrink: 0,
+      height: 44,
+      marginBottom: spacing.sm,
+    },
+    roomBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      paddingHorizontal: spacing.gutter,
+    },
+    roomChip: {
+      minHeight: 32,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: spacing.s12,
+      borderRadius: radius.pill,
+      backgroundColor: c.inputFill,
+      borderWidth: 1,
+      borderColor: 'transparent',
+    },
+    roomChipOn: {
+      backgroundColor: c.blueSoft,
+      borderColor: c.blue,
+    },
+    roomChipText: {
+      ...typography.footnote,
+      fontWeight: '600',
+      color: c.secondaryText,
+    },
+    roomChipTextOn: {
+      color: c.blueOnSoft,
+    },
+
+    /* 선생님 근무시간 안내 — 입력창 바로 위 */
+    officeBanner: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+      marginHorizontal: spacing.gutter,
+      marginTop: spacing.xs,
+      paddingHorizontal: spacing.s12,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      backgroundColor: c.orangeSoft,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.orange,
+    },
+    officeBannerText: {
+      flex: 1,
+      minWidth: 0,
+      gap: 1,
+    },
+    officeBannerTitle: {
+      ...typography.caption,
+      fontWeight: '700',
+      color: c.orangeOnSoft,
+    },
+    officeBannerBody: {
+      ...typography.footnote,
+      color: c.orangeOnSoft,
+      lineHeight: 18,
+    },
+
+    /* 선생님 1:1 고르기 */
+    teacherRow: {
+      minHeight: touch.min,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s12,
+      paddingVertical: spacing.s12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+    },
+    teacherAvatar: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.pill,
+      backgroundColor: c.purpleSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    teacherAvatarText: {
+      ...typography.footnote,
+      fontWeight: '700',
+      color: c.purpleOnSoft,
+    },
+    teacherText: {
+      flex: 1,
+      minWidth: 0,
+      gap: 1,
+    },
+    teacherName: {
+      ...typography.body,
+      fontWeight: '600',
+      color: c.text,
+    },
+    teacherSub: {
+      ...typography.footnote,
+      color: c.secondaryText,
+    },
+    pickerNote: {
+      ...typography.caption,
+      color: c.secondaryText,
+      marginTop: spacing.s12,
+      lineHeight: 17,
+    },
+
     /* 상단 고정 공지 (색을 얹은 유리) */
     notice: {
       marginHorizontal: spacing.gutter,
@@ -976,6 +1278,8 @@ function createStyles(c: Palette) {
       paddingTop: 0,
       paddingBottom: spacing.sm,
       flexGrow: 1,
+      // 대화가 적은 방(새 1:1 등)에서는 말풍선을 입력창 위로 붙인다
+      justifyContent: 'flex-end',
     },
     dayPillWrap: {
       alignItems: 'center',

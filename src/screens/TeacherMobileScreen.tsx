@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Card from '../components/Card';
 import GradientBackdrop from '../components/GradientBackdrop';
 import LiveApprovalPanels from '../components/LiveApprovalPanels';
+import OfficeHoursCard from '../components/OfficeHoursCard';
 import Pill from '../components/Pill';
 import TeacherAssignmentPanel from '../components/TeacherAssignmentPanel';
 import TeacherAuthGate from '../components/TeacherAuthGate';
@@ -268,6 +269,11 @@ function HomeSection({
           ))
         )}
       </Card>
+
+      {/* 선생님 개인톡 상담 시간 — 근무시간 외 자동 안내 */}
+      <View style={s.card}>
+        <OfficeHoursCard compact />
+      </View>
     </>
   );
 }

@@ -36,6 +36,8 @@ export type RootStackParamList = {
   Guide: undefined;
   /** 시험 D-day · 시험 범위 · 수행평가 마감 — 웹 경로 `/exams` */
   Exams: undefined;
+  /** 개인정보처리방침 · 계정 탈퇴 · 14세 미만 동의 — 웹 경로 `/privacy` */
+  Privacy: undefined;
   /** 선생님 모바일 화면 — 웹 경로 `/teacher` */
   Teacher: undefined;
   /** 선생님 PC 대시보드 — 웹 경로 `/admin` (1280px 이상 2단) */

@@ -8,6 +8,7 @@ import ConnectionBadge from '../components/ConnectionBadge';
 import Screen from '../components/Screen';
 import type { AdminStackParamList } from '../navigation/AdminStackTypes';
 import { formatStudentNumber, isSupabaseConfigured, parseStudentNumber } from '../lib/supabase';
+import { recordGuardianConsent } from '../data/supabaseRepo';
 import { ROLE_LABEL, STATUS_LABEL, useAuth } from '../state/AuthProvider';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 
@@ -228,6 +229,14 @@ export function StudentLoginScreen({ navigation }: LoginProps) {
           secondary
         />
       </Card>
+      <Pressable
+        onPress={() => navigation.navigate('Privacy')}
+        accessibilityRole="link"
+        accessibilityLabel="개인정보처리방침과 계정 탈퇴 안내 열기"
+        style={styles.privacyLinkWrap}
+      >
+        <Text style={styles.privacyLink}>개인정보처리방침 · 계정 탈퇴</Text>
+      </Pressable>
     </Screen>
   );
 }
@@ -241,6 +250,8 @@ export function StudentSignupScreen({ navigation, route }: SignupProps) {
   const styles = useMemo(() => createStyles(c), [c]);
   const auth = useAuth();
   const [role, setRole] = useState<'student' | 'parent'>(route.params?.role ?? 'student');
+  const [under14, setUnder14] = useState(false);
+  const [guardianConsent, setGuardianConsent] = useState(false);
   const [grade, setGrade] = useState('');
   const [classNumber, setClassNumber] = useState('');
   const [studentNumber, setStudentNumber] = useState('');
@@ -265,6 +276,10 @@ export function StudentSignupScreen({ navigation, route }: SignupProps) {
     }
     if (!/^[1-3]$/.test(grade.trim())) {
       setMessage('학년은 1~3 중 하나로 입력해 주세요.');
+      return;
+    }
+    if (role === 'student' && under14 && !guardianConsent) {
+      setMessage('만 14세 미만 학생은 보호자(법정대리인) 동의가 필요해요. 동의 확인에 체크해 주세요.');
       return;
     }
     if (role === 'parent') {
@@ -340,6 +355,10 @@ export function StudentSignupScreen({ navigation, route }: SignupProps) {
       setResult(signedUp);
       setPassword('');
       setConfirmPassword('');
+      if (under14 && auth.serverMode) {
+        // 만 14세 미만 보호자 동의 — 서버 기록(0008)은 실패해도 가입은 계속된다.
+        void recordGuardianConsent({ note: '가입 화면 보호자 동의 체크' }).catch(() => undefined);
+      }
       if (signedUp.needsEmailConfirmation) {
         setMessage(
           signedUp.email.endsWith('@donghaeon.local')
@@ -391,6 +410,55 @@ export function StudentSignupScreen({ navigation, route }: SignupProps) {
             : '학생 계정은 승인 후 우리 반 공지·시간표·반 톡을 모두 볼 수 있어요.'}
         </Text>
 
+        {/* 만 14세 미만 보호자 동의 — 학생 가입에만 적용 */}
+        {role === 'student' ? (
+          <View style={styles.minorBox}>
+            <Pressable
+              onPress={() => {
+                setUnder14((prev) => !prev);
+                if (under14) setGuardianConsent(false);
+                setMessage('');
+              }}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: under14 }}
+              accessibilityLabel="만 14세 미만이에요"
+              style={styles.minorRow}
+            >
+              <Ionicons
+                name={under14 ? 'checkbox' : 'square-outline'}
+                size={20}
+                color={under14 ? c.blue : c.secondaryText}
+              />
+              <Text style={styles.minorText}>만 14세 미만이에요</Text>
+            </Pressable>
+            {under14 ? (
+              <> 
+                <Pressable
+                  onPress={() => {
+                    setGuardianConsent((prev) => !prev);
+                    setMessage('');
+                  }}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: guardianConsent }}
+                  accessibilityLabel="보호자 동의를 받았어요"
+                  style={styles.minorRow}
+                >
+                  <Ionicons
+                    name={guardianConsent ? 'checkbox' : 'square-outline'}
+                    size={20}
+                    color={guardianConsent ? c.green : c.secondaryText}
+                  />
+                  <Text style={styles.minorText}>보호자(법정대리인)의 동의를 받았어요</Text>
+                </Pressable>
+                <Text style={styles.helper}>
+                  만 14세 미만은 보호자 동의가 필요해요. 담임 선생님이 승인할 때 보호자 동의서(가정통신문)로
+                  한 번 더 확인해요.
+                </Text>
+              </>
+            ) : null}
+          </View>
+        ) : null}
+
         <Text style={styles.sectionLabel}>{role === 'parent' ? '자녀 학년·반' : '학번'}</Text>
         <View style={styles.numberRow}>
           <Field label="학년" value={grade} onChangeText={(value) => { setGrade(value.replace(/\D/g, '')); setMessage(''); }} placeholder="1~3" accessibilityLabel="학년 입력" keyboardType="number-pad" maxLength={1} styles={styles} compact />
@@ -435,6 +503,14 @@ export function StudentSignupScreen({ navigation, route }: SignupProps) {
           <ActionButton label="로그인 화면으로" onPress={() => navigation.navigate('StudentLogin')} styles={styles} secondary />
         </Card>
       ) : null}
+      <Pressable
+        onPress={() => navigation.navigate('Privacy')}
+        accessibilityRole="link"
+        accessibilityLabel="개인정보처리방침과 계정 탈퇴 안내 열기"
+        style={styles.privacyLinkWrap}
+      >
+        <Text style={styles.privacyLink}>개인정보처리방침 · 계정 탈퇴 · 만 14세 미만 보호자 동의</Text>
+      </Pressable>
       <Text style={styles.footnote}>
         {isSupabaseConfigured
           ? '가입 정보는 Supabase Auth와 profiles·memberships에 저장되고, 승인 전에는 pending 상태예요.'
@@ -711,6 +787,11 @@ function createStyles(c: Palette) {
     bodyText: { ...typography.footnote, color: c.secondaryText, lineHeight: 20 },
     helper: { ...typography.caption, color: c.secondaryText, lineHeight: 17, marginTop: -spacing.xs },
     footnote: { ...typography.caption, color: c.secondaryText, textAlign: 'center', marginTop: spacing.md, marginHorizontal: spacing.xs, lineHeight: 18 },
+    minorBox: { gap: spacing.xs, borderRadius: radius.md, backgroundColor: c.surface, padding: spacing.s12, marginTop: spacing.xs },
+    minorRow: { minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+    minorText: { ...typography.footnote, color: c.text, flex: 1, lineHeight: 19 },
+    privacyLinkWrap: { minHeight: touch.min, alignItems: 'center', justifyContent: 'center', marginTop: spacing.sm },
+    privacyLink: { ...typography.footnote, color: c.blue, textAlign: 'center' },
     field: { gap: spacing.xs, marginTop: spacing.xs },
     compactField: { flex: 1, minWidth: 0 },
     sectionLabel: { ...typography.footnote, fontWeight: '600', color: c.secondaryText },
