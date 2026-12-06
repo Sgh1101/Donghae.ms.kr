@@ -61,6 +61,7 @@ EXPO_PUBLIC_SCHOOL_ID=
 1. SQL Editor에서 마이그레이션을 **순서대로** 실행: `0001_initial_schema.sql` → `0002_timetable_manager_role.sql` → `0003_auth_bootstrap_and_approvals.sql`
 2. `supabase/seed_donghae.sql` 실행 — 동해중학교와 2026-2학기 1~3학년 1~10반을 만든다. **없으면 학생 가입 RPC가 반을 찾지 못한다.**
 3. Authentication → Providers → Email: 학생이 학번만으로 가입하게 하려면 **Confirm email을 끈다**. 켜 둘 경우 학생은 실제 이메일을 입력해야 하고(학번 내부 이메일 `@donghaeon.local`로는 확인 메일을 받을 수 없음), 앱 가입 화면이 그렇게 안내한다.
+3-1. Authentication → URL Configuration: **Site URL**을 `https://donghaeon.vercel.app`로, **Redirect URLs**에 `https://donghaeon.vercel.app/**`(프리뷰 도메인도 필요하면 `https://*-sgh1101s-projects.vercel.app/**`)를 넣는다. 이메일 확인 링크가 이 주소로 돌아온다. (앱 안에서는 딥링크 확인이 아니라 웹 로그인으로 이어진다.)
 4. 첫 교장 계정: Supabase Auth에서 사용자 생성 후 SQL로 프로필을 만든다.
    ```sql
    update public.profiles set role = 'principal', status = 'approved', approved_at = now()
