@@ -49,7 +49,7 @@
 
 ## 3. DB 구조 — 마이그레이션 `0001`~`0016`
 
-적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 적용되어 있다는 치즈 기록**이 있습니다(2026-12-06 23:0x KST). 그록은 그 적용을 다시 조회하지 않았습니다. **`0013`은 PR #43으로 `main`에 있지만 실DB에 적용하지 않았습니다.** 트리거 보강은 실DB 미적용 상태라 같은 파일에서 했습니다. 다른 서버에 이미 옛 `0013`을 적용한 경우에만 `guard_notice_question_update`를 다시 만들고 `revoke ... from authenticated`를 실행합니다. **`0014`·`0015`·`0016`·`0017`도 저장소에만 있고 실DB에는 적용하지 않았습니다.** 적용 순서는 [`docs/LAUNCH.md`](./LAUNCH.md).
+적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **`0001`~`0020` + `seed_donghae.sql`이 적용되어 있습니다**(2026-12-07 치즈 적용·검증). `0013`~`0017`은 2026-12-07 Management API로 순서대로 실행했고, 적용 중 발견한 `0018`(service_role GRANT)·`0019`(제출물 교차 열람)·`0020`(학부모 반 톡)도 같은 날 적용했습니다. 다른 서버에 옛 `0013`을 적용한 적이 있으면 `guard_notice_question_update`를 다시 만들어야 합니다. 남은 사람 할 일은 [`docs/LAUNCH.md`](./LAUNCH.md)에 있습니다.
 
 | 파일 | 내용 | 핵심 |
 | --- | --- | --- |
@@ -65,11 +65,14 @@
 | `0010_newsletter_teacher_select.sql` | 가정통신문 열람 보완 | 승인된 교사는 학년과 무관하게 학교 가정통신문 읽기(추가 정책, 실DB 적용 완료) |
 | `0011_message_identity_guard.sql` | 반 톡 메시지 신원 고정 (PR #37, 구 `0010`) | `messages` UPDATE 권한을 `body`·`deleted_at`·`deleted_by`로만 남김. 작성자는 숨겨지지 않은 자기 글 본문만 수정, 숨김은 담당 교사·관리자만. `guard_message_update()` BEFORE UPDATE 트리거가 `class_id`·`author_id`·`room_id`·`created_at` 변경을 거절 |
 | `0012_class_list_scope.sql` | 반 목록·소속 신청 범위 (PR #37, 구 `0011`) | `classes_select`: 학교 관리자 전체, 그 외 승인된 소속 반만. `memberships_insert_self`: 자기 학교의 신청 반(`requested_class_id`)만 pending 허용. 실DB 적용 중 `school_id` 모호성(42702)을 `memberships.school_id`로 명시해 수정 |
-| `0013_notice_questions.sql` | 공지 Q&A (이슈 #41, PR #43·#44·#46 머지 · 실DB 미적용) | `notice_questions`·`notice_question_reports`. 작성자는 본문·자기 숨김만, 담당 교사·관리자는 답변·숨김만(남의 본문 수정 불가). 반·작성자 변경과 답변 뒤 본문 수정은 컬럼 권한·RLS·`guard_notice_question_update`가 거절. `auth.uid()`가 없는 service_role·psql은 통과. 거절 문장에 `질문` 또는 `답변`이 있으면 화면이 일반 RLS 안내로 덮지 않는다(PR #46, 이 브랜치에서 `답변`만 있는 문장까지 포함). 교사 답변 화면은 `/teacher` **질문 답변** 탭·`/admin` **질문 답변** 메뉴(`TeacherQaPanel`) |
-| `0014_chat_visibility_and_audience.sql` | 개인톡·단톡방·학년 열람 (실DB 미적용) | 개인톡 UPDATE는 `read_at`만, 단톡방은 `name`·`is_active`만. 학교 공지·가정통신문은 내 학년·자녀 학년. 반 글과 방 글은 둘 중 하나만. 방 숨김·신고. 1:1은 같은 반·담임만 |
-| `0015_parent_approval_and_submission_guard.sql` | 학부모 승인·제출물 잠금 (실DB 미적용) | `approve_parent_link`와 프로필 트리거의 학부모 가지. 제출물 UPDATE는 `status`·`note`·`submitted_at`만 |
-| `0016_school_attachments.sql` | 첨부 버킷 (실DB 미적용) | 비공개 `school-attachments`, 20MB, PDF·HWP·HWPX. 첫 폴더는 내 학교 |
-| `0017_neis_sync.sql` | NEIS 동기화 표 (실DB 미적용) | `neis_meals`·`neis_timetable_slots`·`neis_sync_state`는 승인된 같은 학교만 읽기. 쓰기는 Edge Function만. 학사일정은 `school_events.source=neis`만 갈아끼우고 수동 일정은 남긴다 |
+| `0013_notice_questions.sql` | 공지 Q&A (이슈 #41, PR #43·#44·#46 머지 · 실DB 적용 2026-12-07) | `notice_questions`·`notice_question_reports`. 작성자는 본문·자기 숨김만, 담당 교사·관리자는 답변·숨김만(남의 본문 수정 불가). 반·작성자 변경과 답변 뒤 본문 수정은 컬럼 권한·RLS·`guard_notice_question_update`가 거절. `auth.uid()`가 없는 service_role·psql은 통과. 거절 문장에 `질문` 또는 `답변`이 있으면 화면이 일반 RLS 안내로 덮지 않는다(PR #46, 이 브랜치에서 `답변`만 있는 문장까지 포함). 교사 답변 화면은 `/teacher` **질문 답변** 탭·`/admin` **질문 답변** 메뉴(`TeacherQaPanel`) |
+| `0014_chat_visibility_and_audience.sql` | 개인톡·단톡방·학년 열람 (실DB 적용 2026-12-07) | 개인톡 UPDATE는 `read_at`만, 단톡방은 `name`·`is_active`만. 학교 공지·가정통신문은 내 학년·자녀 학년. 반 글과 방 글은 둘 중 하나만. 방 숨김·신고. 1:1은 같은 반·담임만 |
+| `0015_parent_approval_and_submission_guard.sql` | 학부모 승인·제출물 잠금 (실DB 적용 2026-12-07) | `approve_parent_link`와 프로필 트리거의 학부모 가지. 제출물 UPDATE는 `status`·`note`·`submitted_at`만 |
+| `0016_school_attachments.sql` | 첨부 버킷 (실DB 적용 2026-12-07) | 비공개 `school-attachments`, 20MB, PDF·HWP·HWPX. 첫 폴더는 내 학교 |
+| `0017_neis_sync.sql` | NEIS 동기화 표 (실DB 적용 2026-12-07) | `neis_meals`·`neis_timetable_slots`·`neis_sync_state`는 승인된 같은 학교만 읽기. 쓰기는 Edge Function만. 학사일정은 `school_events.source=neis`만 갈아끼우고 수동 일정은 남긴다 |
+| `0018_service_role_neis_grants.sql` | neis-sync service_role 권한 (실DB 적용 2026-12-07) | `postgres` 기본 권한 때문에 비어 있던 service_role DML을 함수가 쓰는 표만 연다(schools·classes select, school_events·neis_* DML, neis_sync_state upsert) |
+| `0019_submissions_private_select.sql` | 제출물 교차 열람 차단 (실DB 적용 2026-12-07) | `submissions_select`: 학생은 자기 행만, 담임·교과·교장·교감은 그 반 전체 |
+| `0020_class_chat_members_only.sql` | 반 톡 구성원 제한 (실DB 적용 2026-12-07) | `is_class_chat_member`로 반 톡 읽기·쓰기를 학생·담임·교과·관리자만. 학부모 제외 |
 
 **규칙**
 - **새 테이블을 만드는 마이그레이션은 GRANT도 함께 넣는다.** 0001이 테이블 이름을 하나씩 적어 권한을 준 탓에, 0006~0008 테이블은 RLS 정책이 있어도 `42501 permission denied`가 났고 0009에서 고쳤다.
@@ -147,13 +150,13 @@
 
 1. **테스트 계정·실DB 스모크** — Auth 사용자 생성과 승인 흐름(학생 가입 → 담임 승인 → 반 배정)은 사용자 확인 대기. 계정이 생기면 ① 공지/가정통신문 등록 → 학생 화면 노출 ② 다중방·개인톡 전송·Realtime ③ 근무시간 저장 → 학생 화면 반영 ④ 회신 현황 숫자 를 순서대로 확인한다.
    - **`0010_newsletter_teacher_select.sql` 적용 완료** — 담임 화면의 회신 현황이 학년 대상 통신문까지 집계된다. 미적용 서버에서는 학교 전체 대상만 보인다(오류는 나지 않음).
-   - 학부모 학년 비교는 `0014`, 승인·자녀 연결은 `0015`에 있다. 둘 다 실DB 미적용이라 적용 전에는 학년 대상 통신문이 학부모에게 안 보이고, 계정은 pending에 남는다.
-2. **첨부 파일** — `0016`과 앱 업로드·120초 서명 주소까지 저장소에 있다. 실DB 미적용. 경로가 없는 샘플은 안내만 보여 준다. HWP는 기기 앱에서 연다.
-3. **공지 Q&A 서버 저장** — `0013_notice_questions.sql`이 `main`에 있고(PR #43) 실DB 적용 전이다. 앱은 승인된 소속 반이면 서버만 읽고, 표가 없으면 빈 목록이다. 교사·관리자 답변 화면은 붙었다(`TeacherQaPanel`). 남은 것: Realtime 구독·포커스 재조회, `.limit(100)` 페이지네이션, 신고 중복 문구.
+   - 학부모 학년 비교는 `0014`, 승인·자녀 연결은 `0015`로 실DB에 적용했다(2026-12-07 E2E 확인).
+2. **첨부 파일** — `0016`이 실DB에 적용됐다. 교사 업로드·120초 서명 주소·학생 차단·비공개 버킷을 E2E로 확인했다. 경로가 없는 샘플은 안내만 보여 준다. HWP는 기기 앱에서 연다.
+3. **공지 Q&A 서버 저장** — `0013_notice_questions.sql`이 `main`에 있고 실DB에 적용됐다(2026-12-07). 앱은 승인된 소속 반이면 서버만 읽고, 표가 없으면 빈 목록이다. 교사·관리자 답변 화면은 붙었다(`TeacherQaPanel`). 남은 것: Realtime 구독·포커스 재조회, `.limit(100)` 페이지네이션, 신고 중복 문구.
 4. **EAS** — 설정은 `eas.json`과 `node scripts/verify-eas-config.mjs`까지다. `projectId`는 아직 없다. `eas login`·`build:configure`·빌드는 사람이 한다. 클로즈드 테스트는 그 다음이다.
 5. **Confirm email 결정** — 켜져 있으면 학번 내부 이메일(`@donghaeon.local`)로 로그인할 수 없다. 실제 이메일을 받거나 Auth에서 끈다.
 6. **개인정보 문구 확정** — 학교 확인 후 `/privacy`·스토어 등록.
-7. **NEIS** — `0017`과 `supabase/functions/neis-sync`가 저장소에 있다. 키는 서버 비밀에만 둔다. 적용·배포 전에는 급식 스냅샷과 빈 시간표다. 키 신청은 하지 않았다.
+7. **NEIS** — `0017`(실DB 적용)과 `supabase/functions/neis-sync`(미배포)가 저장소에 있다. `0018`이 service_role GRANT를 채웠다. 키는 서버 비밀에만 둔다. 키 신청·함수 배포 전에는 급식 스냅샷과 빈 시간표다.
 
 ---
 

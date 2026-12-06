@@ -2,22 +2,25 @@
 
 코드는 여기까지입니다. 아래는 **사람만** 하는 일입니다. 이 문서를 저장소에 둔다고 해서 신청·제출·실DB 적용이 된 것은 아닙니다.
 
-상태: `0013`~`0017`은 저장소만. 실DB `cvkugxeetvllepddvlqi`에는 치즈 기록상 `0001`~`0012`와 `seed_donghae.sql`까지입니다. 그 적용을 이 브랜치에서 다시 조회하지는 않았습니다. 새 작업은 `닫힘`이 아닙니다.
+상태: 실DB `cvkugxeetvllepddvlqi`에 `0001`~`0020` + `seed_donghae.sql`이 적용되어 있습니다(2026-12-07 치즈 적용·검증, 프로덕션 E2E 포함). 아래 1번 SQL 절은 **다른 서버를 새로 세울 때** 쓰는 순서입니다.
 
 푸시 알림(`expo-notifications`, 07:30 급식, D-1 마감)은 FCM과 EAS `projectId`가 있어야 합니다. 지금은 넣지 않았습니다. 신고는 교사 승인 화면의 목록으로 봅니다.
 
 계정 삭제는 `request_account_deletion`이 요청만 남깁니다. Auth 사용자 삭제는 `service_role`이 필요하고, 그 키는 앱에 넣지 않습니다.
 
-## 1. SQL — Supabase SQL 편집기에서 사람이 실행
+## 1. SQL — 새 서버를 세울 때 (현재 실DB는 `0020`까지 적용 완료)
 
 순서를 지키세요. 이 저장소를 고친 에이전트는 실행하지 않습니다.
 
-1. 실DB에 `0013`이 없으면 `supabase/migrations/0013_notice_questions.sql` 전체.
-2. 다른 서버에 **옛** `0013`(트리거 보강 전)만 있으면, 그 파일의 `guard_notice_question_update`를 다시 만들고 함수 execute를 `public`·`anon`·`authenticated`에서 회수합니다. 이 프로젝트 실DB는 치즈 기록상 `0013` 미적용이라 이 단계는 건너뜁니다.
+1. `0001`~`0012` + `seed_donghae.sql`
+2. `0013_notice_questions.sql`
 3. `0014_chat_visibility_and_audience.sql`
 4. `0015_parent_approval_and_submission_guard.sql`
 5. `0016_school_attachments.sql`
 6. `0017_neis_sync.sql`
+7. `0018_service_role_neis_grants.sql` — 없으면 `neis-sync`가 첫 조회부터 `42501`입니다.
+8. `0019_submissions_private_select.sql`
+9. `0020_class_chat_members_only.sql`
 
 `0014`는 `0013` 없이도 적용됩니다. `0015`·`0016`·`0017`도 서로 독립입니다. 번호 순으로 적용하면 됩니다.
 

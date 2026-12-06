@@ -43,7 +43,7 @@ const CATEGORY_TONE: Record<NoticeCategory, PillTone> = {
 export default function NoticeDetailScreen({ route, navigation }: Props) {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
-  const { notices } = useContent();
+  const { notices, source } = useContent();
   const notice = notices.find((item) => item.id === route.params.noticeId);
 
   const onShare = async () => {
@@ -189,7 +189,9 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
         <View style={styles.sourceNote}>
           <Ionicons name="information-circle-outline" size={iconSize.footnote} color={c.blue} />
           <Text style={styles.sourceText}>
-            화면 확인용 더미 공지입니다. 실제 학교 공지나 첨부파일이 아닙니다.
+            {source === 'server'
+              ? '학교에서 등록한 공지예요. 마감일·대상 학년은 선생님이 입력한 값입니다.'
+              : '화면 확인용 더미 공지입니다. 실제 학교 공지나 첨부파일이 아닙니다.'}
           </Text>
         </View>
       </Card>
