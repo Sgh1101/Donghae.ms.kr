@@ -159,6 +159,18 @@ export default function ChatScreen() {
   const [draft, setDraft] = useState('');
   const [noticeExpanded, setNoticeExpanded] = useState(false);
   const [adminMode, setAdminMode] = useState(false);
+  /**
+   * 서버에 붙은 뒤에는 승인된 교사만 삭제 버튼을 본다.
+   * 로그아웃 미리보기에서는 기존 데모 토글을 유지한다.
+   */
+  const canModerate =
+    !auth.serverMode ||
+    (auth.isApproved &&
+      (auth.role === 'principal' ||
+        auth.role === 'vice_principal' ||
+        auth.role === 'homeroom_teacher' ||
+        auth.role === 'subject_teacher'));
+  const showAdminTools = canModerate && adminMode;
   /** 차단한 작성자 id 목록 — 이 작성자의 메시지는 목록에서 숨긴다 */
   const [blockedAuthors, setBlockedAuthors] = useState<string[]>([]);
   const [menuTarget, setMenuTarget] = useState<ChatMessage | null>(null);
@@ -347,6 +359,10 @@ export default function ChatScreen() {
     const target = menuTarget;
     if (!target) return;
     closeMenu();
+    if (!canModerate) {
+      showStatus('메시지 삭제는 담당 선생님만 할 수 있어요.');
+      return;
+    }
     if (chat.enabled) {
       void chat
         .remove(target.id)
@@ -377,7 +393,7 @@ export default function ChatScreen() {
     // 카톡처럼 같은 분(minute)의 마지막 말풍선 옆에만 시간을 붙인다
     const showTime = lastInGroup || next.createdAt !== item.createdAt;
     // 내 메시지 메뉴는 관리자 모드에서만 (삭제·반응용)
-    const canMenu = !isMine || adminMode;
+    const canMenu = !isMine || showAdminTools;
     const unread = item.unread !== undefined && item.unread > 0 ? item.unread : 0;
 
     /** 말풍선 모서리 — 꼬리 쪽만 6pt */
@@ -572,24 +588,26 @@ export default function ChatScreen() {
             >
               <Ionicons name="search" size={18} color={searchOpen ? c.blueOnSoft : c.secondaryText} />
             </Pressable>
-            <Pressable
-              onPress={() => setAdminMode((prev) => !prev)}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: adminMode }}
-              accessibilityLabel="관리자 모드 (선생님·반장 메시지 삭제)"
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.iconButton,
-                adminMode && styles.iconButtonOn,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name={adminMode ? 'shield-checkmark' : 'shield-outline'}
-                size={18}
-                color={adminMode ? c.blueOnSoft : c.secondaryText}
-              />
-            </Pressable>
+            {canModerate ? (
+              <Pressable
+                onPress={() => setAdminMode((prev) => !prev)}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: adminMode }}
+                accessibilityLabel="관리자 모드 (담당 선생님 메시지 삭제)"
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  adminMode && styles.iconButtonOn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={adminMode ? 'shield-checkmark' : 'shield-outline'}
+                  size={18}
+                  color={adminMode ? c.blueOnSoft : c.secondaryText}
+                />
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
@@ -933,7 +951,7 @@ export default function ChatScreen() {
                   c={c}
                 />
                 <SheetRow icon="ban-outline" label="이 사용자 차단" onPress={handleBlock} c={c} />
-                {adminMode ? (
+                {showAdminTools ? (
                   <SheetRow
                     icon="trash-outline"
                     label="메시지 삭제 (관리자)"

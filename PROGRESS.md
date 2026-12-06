@@ -1,7 +1,7 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(21시 라운드 — 오늘 달라진 것·학부모 화면·다중 단톡방/1:1·개인정보처리방침, PR #30·#31·#32)**
+> 마지막 갱신: **2026-12-06 · 그록(반 톡 권한 구멍 — `0010` 메시지 신원 고정, 학생 화면에서 관리자 삭제 숨김)**
 
 **현재 단계: Phase 3-B — Supabase 클라이언트 실연결 + 교사 담당 반 배정·TV 보드 실데이터·가정통신문/제출물 화면까지 완료.**
 **다음 단계: Supabase SQL Editor에서 `0002`·`0003`·`seed_donghae.sql` 적용 → Confirm email 설정 결정 → Vercel 재배포 후 실기기/웹 스모크 테스트(학생 가입→담임 승인→교사 반 배정→보드·가정통신문·제출물 확인), NEIS 인증키 발급(보드 정규 시간표)**
@@ -285,6 +285,7 @@
 
 ## ⚠️ 알려진 이슈 / 주의
 
+- **반 톡 권한 구멍은 `0010_message_identity_guard.sql`로 막혀 있습니다.** 작성자가 `class_id`·`author_id`·`room_id`를 바꿔 다른 반에 글을 넣거나, 숨긴 글을 되돌리지 못합니다. 숨김은 담당 교사·학교 관리자만. **실DB에 이 파일을 적용하기 전에는 구멍이 그대로입니다.** 앱은 서버에 로그인한 학생·학부모에게 삭제 버튼을 보여 주지 않고, 로그아웃 미리보기에서만 데모 토글이 남습니다.
 - **TV 보드는 교사로 로그인하면 실데이터로 바뀝니다**(`useBoardData`). `classes`·`profiles`(승인된 교사)·`timetable_overrides`(그날 변경)를 읽고 `timetable_overrides` Realtime으로 즉시 갱신합니다. **정규 주간 시간표는 Supabase에 없어 NEIS `misTimetable` 키가 있을 때만 채워지고**, 키가 없으면 변경만 표시 + "정규 시간표 미연결(NEIS 키 필요)" 안내가 나갑니다. 로그인 전(키오스크)에는 `anon` 권한이 없어 RLS상 서버 값을 못 읽으므로 미리보기로 돌아갑니다 — TV에 실데이터를 띄우려면 교사 계정으로 로그인한 브라우저를 띄워 두세요. 주말에는 "다음 수업일(월요일)" 시간표를 `다음 수업일` 배지와 함께 보여 줍니다.
 - 보드는 **1440×900·1920×1080에서 스크롤 없이** 보이도록 줄 높이를 화면 높이에 맞춰 계산합니다. 1280×800 노트북에서는 현관 보드가 3줄이 되어 세로 스크롤이 생깁니다(TV 기준 아님).
 - **실DB(`cvkugxeetvllepddvlqi`)에는 `0001`~`0009` + `seed_donghae.sql`이 적용되어 있습니다**(2026-12-06 22:05 KST 확인). 테이블 23개·RPC 27개, 새 테이블 8종은 모두 RLS 켜짐·정책 있음, `anon`은 새 테이블 포함 전부 권한 없음(42501).
@@ -302,7 +303,7 @@
 - **날짜별 교시 수(`dayOverrides`)는 아직 샘플**입니다(`sampleDayPeriodOverrides`, 2학기 12~1월 학사일정 표 값). 교사가 고치는 `day_period_overrides` 테이블과 `/admin` 편집은 후속입니다. 12/14(2교시)·12/15(7교시)·12/24(6교시)·12/31(4교시)처럼 이례적인 값은 `verified: false`로 두어 화면에 "선생님 확인 전"으로 표시하고, 12/21의 `0/0/0`은 행사 근거가 없어 넣지 않았습니다.
 - **교시 시각은 `src/data/bellSchedule.ts` 한 곳**에서만 고칩니다(학생 앱·TV 보드·NEIS 어댑터 기본값이 함께 움직입니다). 학기 초 학교가 시각을 바꾸면 이 파일만 수정하세요.
 - 시간표·학사일정은 **샘플**이며, 임시변경 날짜는 데모가 보이도록 "이번 주"로 계산합니다. **급식은 학교 홈페이지 공개 식단 스냅샷**(2026-12-01~2027-01-06, 25일)을 씁니다.
-- **반 톡** 메시지·차단·신고는 **메모리 상태**입니다. 앱을 끄면 샘플 대화로 돌아가고, 신고는 서버에 접수되지 않습니다(Phase 3에서 관리자 서버·24시간 검토 절차 연결). 관리자 모드 토글도 지금은 코드 확인 없이 켜지는 데모입니다.
+- **반 톡** 메시지·차단·신고는 로그인한 반에 한해 서버에 저장됩니다. 다른 방(교사 단톡·임원·동아리·1:1)은 아직 화면 상태입니다. 삭제 버튼은 승인된 교사만 보고, 학생의 반 변경은 `0010`이 막습니다. 실DB에 `0010` 적용 전이면 서버 구멍은 남아 있습니다.
 - **다중 단톡방·선생님 1:1 개인톡은 화면 상태(방별 미리보기)만 연결**되어 있습니다. 반 톡만 서버(`messages`)와 연결되고, 교사 단톡·임원방·동아리·개인톡은 `0007_parent_rooms_direct_chat.sql` 적용 후 `chat_rooms`·`direct_messages`로 이어 붙입니다.
 - **선생님 개인톡 상담 시간은 기기 저장**(`donghaeon.officeHours.v1`, 기본 08:30~16:30)입니다. 0007의 `teacher_office_hours`를 적용하면 선생님 계정 값이 모든 학생에게 적용됩니다. 근무시간 외 자동 안내 문구는 확정 문장 그대로입니다.
 - **학부모 가입은 0007 적용 전까지 Auth 계정만** 만들어지고 프로필·소속은 만들어지지 않습니다(앱이 "0007 적용 후 다시 로그인" 안내). 미리보기(설정 → 보기 화면)에서는 학부모 화면을 바로 볼 수 있습니다.
@@ -373,3 +374,4 @@
 | 2026-12-06 | 치즈 | **다중 단톡방·선생님 1:1 개인톡·근무시간·개인정보처리방침**(`feat/chat-rooms-privacy`, PR #32 `ce1b430`): `반 톡` 상단 방 전환(반 톡·교사·임원·동아리·개인톡), `OfficeHoursCard`(기본 08:30~16:30·근무시간 외 자동 안내 "지금은 선생님 근무시간 외예요…"), 1:1 방에서 자동 안내 말풍선, `/privacy`(수집 항목·보관/파기·14세 미만 보호자 동의·탈퇴 요청/확인 흐름·문의처), 설정·로그인·가입 링크, 가입 화면 14세 미만 동의 체크, `0007_parent_rooms_direct_chat.sql`(parent 역할·parent_links·teacher_office_hours·chat_rooms/멤버·messages.room_id·direct_messages·register_parent, pglast 63문장) · `0008_guardian_consent_and_deletion.sql`(guardian_consents·account_deletion_requests·RPC, pglast 21문장) | Phase 2·3 |
 | 2026-12-06 | 치즈 | **실DB 마이그레이션 `0004`~`0008` 적용·검증 + 프로덕션 확인**: 관리 API(`/v1/projects/{ref}/database/query`)로 0004·0005·0006·0007·0008 순서 실행(모두 성공) → 테이블 23개(신규 8: newsletter_submissions·parent_links·teacher_office_hours·chat_rooms·chat_room_members·direct_messages·guardian_consents·account_deletion_requests)·RPC 27개(`register_parent`·`ensure_class_chat_room`·`record_guardian_consent`·`request_account_deletion` 포함) 확인, 신규 테이블 전부 RLS·정책 있음, 컬럼(`newsletters.source_url`·`target_grades`·`requires_response`·`response_kind`·`response_deadline`, `notices.target_grades`·`apply_deadline`·`apply_method`, `messages.room_id`·`deleted_at`) 확인. `https://donghaeon.vercel.app` `/`·`/privacy`·`/teacher`·`/admin` 200, 상단 배지 "서버 연결됨"(미리보기 경고 사라짐) 확인 | Phase 3 |
 | 2026-12-06 | 치즈 | **`0009_grant_authenticated_on_new_tables.sql`**: 0006~0008 신규 8개 테이블에 `authenticated` GRANT가 없어 RLS 전 단계에서 `42501`이 나던 문제 수리(select·insert·update·delete 부여, anon은 계속 전면 차단, service_role 전체). 실DB 적용 후 `has_table_privilege('authenticated', …)` 8개 모두 true·`anon` false 확인. 새 테이블을 만드는 마이그레이션은 GRANT를 함께 넣는다는 규칙을 PROGRESS에 남김 | Phase 3 |
+| 2026-12-06 | 그록 | **반 톡 권한 구멍**(`0010_message_identity_guard.sql`): 작성자의 `class_id`·`author_id`·`room_id` 변경과 숨김 복구를 컬럼 권한·RLS·트리거로 차단. 학생·학부모 화면에서 관리자 삭제 버튼 제거(로그아웃 미리보기 데모만 유지). 실DB 적용은 아직 | Phase 3 |
