@@ -92,6 +92,29 @@ export default function SchoolScreen() {
         </Card>
       </Pressable>
 
+      {/* 서식·출결 도우미 — 결석신고서·교외체험학습 마감 계산 (전용 화면 /forms) */}
+      <Pressable
+        onPress={() => navigation.navigate('Forms')}
+        accessibilityRole="button"
+        accessibilityLabel="서식·출결 도우미. 결석신고서와 교외체험학습 양식, 제출 마감 계산기 열기"
+        style={({ pressed }) => [styles.planWrap, pressed && styles.pressedCard]}
+      >
+        <Card style={styles.planCard}>
+          <View style={styles.planRow}>
+            <View style={[styles.planIcon, { backgroundColor: c.purpleSoft }]}>
+              <Ionicons name="document-text-outline" size={20} color={c.purpleOnSoft} />
+            </View>
+            <View style={styles.planBody}>
+              <Text style={styles.planTitle}>서식 · 출결 도우미</Text>
+              <Text style={styles.planSub} numberOfLines={1}>
+                결석신고서 · 교외체험학습 · 3일 전 / 10일 마감 계산
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.tertiaryText} />
+          </View>
+        </Card>
+      </Pressable>
+
       {/* 다가오는 학사일정 */}
       <View style={styles.ddayRow}>
         {events.map((event) => (
