@@ -3,13 +3,38 @@ import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useColorScheme } from 'react-native';
 
+import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import NoticeDetailScreen from '../screens/NoticeDetailScreen';
 import QuestionFormScreen from '../screens/QuestionFormScreen';
+import TeacherMobileScreen from '../screens/TeacherMobileScreen';
 import { useColors } from '../theme';
 import RootTabs from './RootTabs';
 import type { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+/**
+ * 웹 경로 → 화면 매핑
+ *  - `/`                학생용 5탭 (MainTabs)
+ *  - `/teacher`         선생님 모바일 화면 (390~430pt)
+ *  - `/admin`           선생님 PC 대시보드 (1280px 이상 2단, 좁으면 1단)
+ *  - `/notice/:noticeId`, `/question`
+ *
+ * `vercel.json`의 SPA rewrite가 어떤 경로든 `index.html`을 돌려주므로,
+ * 처음 열린 URL을 이 설정이 화면으로 바꾼다. (웹에서는 prefixes를 쓰지 않는다)
+ */
+const linking = {
+  prefixes: ['donghaeon://', 'https://donghaeon.vercel.app', 'https://teacher-donghaeon.vercel.app'],
+  config: {
+    screens: {
+      MainTabs: '',
+      Teacher: 'teacher',
+      AdminDashboard: 'admin',
+      NoticeDetail: 'notice/:noticeId',
+      QuestionForm: 'question',
+    },
+  },
+};
 
 export default function RootNavigator() {
   const c = useColors();
@@ -31,11 +56,13 @@ export default function RootNavigator() {
   );
 
   return (
-    <NavigationContainer theme={navigationTheme}>
+    <NavigationContainer theme={navigationTheme} linking={linking}>
       <Stack.Navigator
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' } }}
       >
         <Stack.Screen name="MainTabs" component={RootTabs} />
+        <Stack.Screen name="Teacher" component={TeacherMobileScreen} />
+        <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
         <Stack.Screen name="NoticeDetail" component={NoticeDetailScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>

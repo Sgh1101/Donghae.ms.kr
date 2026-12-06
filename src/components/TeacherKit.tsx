@@ -1,0 +1,587 @@
+import React, { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import type { ComponentProps } from 'react';
+
+import Card from './Card';
+import Pill from './Pill';
+import {
+  CAPABILITY_ROWS,
+  capabilitiesFor,
+  TEACHER_ROLE_META,
+  type CapabilityRow,
+  type TeacherCapabilities,
+  type TeacherFormDef,
+  type TeacherFormField,
+  type TeacherRole,
+} from '../data/teacher';
+import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+
+type IconName = ComponentProps<typeof Ionicons>['name'];
+
+/* ------------------------------------------------------------------ *
+ * 직급 배지
+ * ------------------------------------------------------------------ */
+
+export function RoleBadge({ role, compact = false }: { role: TeacherRole; compact?: boolean }) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+  const meta = TEACHER_ROLE_META[role];
+
+  return (
+    <View style={s.badgeRow}>
+      <Pill label={`${meta.label} 권한`} tone={meta.tone} solid />
+      {!compact ? <Text style={s.badgeScope}>{meta.scope}</Text> : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 직급 미리보기 전환 (교장·교감·담임·교과)
+ * ------------------------------------------------------------------ */
+
+export function RoleSwitcher({
+  value,
+  onChange,
+  roles,
+}: {
+  value: TeacherRole;
+  onChange: (role: TeacherRole) => void;
+  roles: TeacherRole[];
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <View style={s.switcher} accessibilityRole="tablist" accessibilityLabel="직급 미리보기">
+      {roles.map((role) => {
+        const meta = TEACHER_ROLE_META[role];
+        const active = role === value;
+        return (
+          <Pressable
+            key={role}
+            onPress={() => onChange(role)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={`${meta.label} 권한으로 보기`}
+            style={({ pressed }) => [s.switchChip, active && s.switchChipActive, pressed && s.pressed]}
+          >
+            <Text style={[s.switchText, active && s.switchTextActive]}>{meta.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 미리보기 안내
+ * ------------------------------------------------------------------ */
+
+export function PreviewBanner({ note }: { note?: string }) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <View style={s.notice} accessibilityRole="summary">
+      <Ionicons name="information-circle-outline" size={18} color={c.blueOnSoft} />
+      <Text style={s.noticeText}>
+        {note ?? '화면 미리보기 · Supabase에 연결되기 전이라 저장·승인 처리되지 않아요.'}
+      </Text>
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 요약 숫자 카드
+ * ------------------------------------------------------------------ */
+
+export function StatCard({ label, value, caption }: { label: string; value: string | number; caption?: string }) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <View style={s.stat}>
+      <Text style={s.statLabel}>{label}</Text>
+      <Text style={s.statValue}>{value}</Text>
+      {caption ? <Text style={s.statCaption}>{caption}</Text> : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 직급별 권한 목록
+ * ------------------------------------------------------------------ */
+
+export function PermissionList({ caps, rows = CAPABILITY_ROWS }: { caps: TeacherCapabilities; rows?: CapabilityRow[] }) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <View style={s.permissionList}>
+      {rows.map((row) => {
+        const allowed = caps[row.key];
+        return (
+          <View key={row.key} style={s.permissionRow} accessible accessibilityLabel={`${row.label}, ${allowed ? '가능' : '불가'}`}>
+            <Ionicons
+              name={allowed ? 'checkmark-circle' : 'close-circle-outline'}
+              size={18}
+              color={allowed ? c.greenOnSoft : c.tertiaryText}
+            />
+            <Text style={[s.permissionText, !allowed && s.permissionTextOff]} numberOfLines={2}>
+              {row.label}
+            </Text>
+            {allowed && row.note ? <Pill label={row.note} tone="gray" /> : null}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 상단 세그먼트 탭
+ * ------------------------------------------------------------------ */
+
+export interface TabItem<T extends string> {
+  key: T;
+  label: string;
+  icon?: IconName;
+}
+
+export function SegmentedTabs<T extends string>({
+  items,
+  value,
+  onChange,
+}: {
+  items: TabItem<T>[];
+  value: T;
+  onChange: (key: T) => void;
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <View style={s.tabs} accessibilityRole="tablist">
+      {items.map((item) => {
+        const active = item.key === value;
+        return (
+          <Pressable
+            key={item.key}
+            onPress={() => onChange(item.key)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            style={({ pressed }) => [s.tab, active && s.tabActive, pressed && s.pressed]}
+          >
+            {item.icon ? (
+              <Ionicons name={item.icon} size={15} color={active ? c.blueOnSoft : c.secondaryText} />
+            ) : null}
+            <Text style={[s.tabText, active && s.tabTextActive]}>{item.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 등록 폼 미리보기 — 입력은 되지만 저장되지 않는다
+ * ------------------------------------------------------------------ */
+
+export function FormPreview({
+  def,
+  role,
+  scopeLabel,
+  onClose,
+  showHeader = true,
+}: {
+  def: TeacherFormDef;
+  role: TeacherRole;
+  scopeLabel: string;
+  onClose?: () => void;
+  /** PC 패널처럼 바깥에 제목이 이미 있을 때는 끈다 */
+  showHeader?: boolean;
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState('');
+  const caps = capabilitiesFor(role);
+
+  /** '학교 전체'·'전체 학년'은 교장·교감만 고를 수 있다 (RLS와 같은 기준) */
+  const choicesFor = (field: TeacherFormField): string[] =>
+    (field.choices ?? []).filter(
+      (choice) => caps.schoolWideWrite || (choice !== '학교 전체' && choice !== '전체 학년'),
+    );
+
+  const setField = (key: string, value: string) => {
+    setValues((prev) => ({ ...prev, [key]: value }));
+    setMessage('');
+  };
+
+  const previewSave = () => {
+    const missing = def.fields.filter((field) => !(values[field.key] ?? '').trim());
+    if (missing.length > 0) {
+      setMessage('입력하지 않은 항목이 있어요. 미리보기에서는 모든 칸을 채워야 저장 화면을 확인할 수 있어요.');
+      return;
+    }
+    // 서버 연결 전이므로 입력값을 보관하지 않는다.
+    setValues({});
+    setMessage(`미리보기 완료 · ${def.title}는 Supabase 연결 후 실제로 저장됩니다. 입력값은 전송되지 않았어요.`);
+  };
+
+  return (
+    <View style={s.formWrap}>
+      {showHeader ? (
+      <View style={s.formHeader}>
+        <View style={s.formIcon}>
+          <Ionicons name={def.icon as IconName} size={18} color={c.blueOnSoft} />
+        </View>
+        <View style={s.formHeaderText}>
+          <Text style={s.formTitle}>{def.title}</Text>
+          <Text style={s.formDescription}>{def.description}</Text>
+        </View>
+        {onClose ? (
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            accessibilityLabel="작성 목록으로 돌아가기"
+            hitSlop={touch.hitSlop}
+            style={({ pressed }) => [s.closeButton, pressed && s.pressed]}
+          >
+            <Ionicons name="close" size={18} color={c.secondaryText} />
+          </Pressable>
+        ) : null}
+      </View>
+      ) : null}
+
+      <View style={s.scopeRow}>
+        <Ionicons name="shield-checkmark-outline" size={14} color={c.secondaryText} />
+        <Text style={s.scopeText}>{`등록 범위 · ${scopeLabel}`}</Text>
+        <Pill label={TEACHER_ROLE_META[role].label} tone={TEACHER_ROLE_META[role].tone} />
+      </View>
+
+      {def.fields.map((field) => (
+        <FieldPreview
+          key={field.key}
+          field={field}
+          value={values[field.key] ?? ''}
+          choices={choicesFor(field)}
+          onChange={(value) => setField(field.key, value)}
+        />
+      ))}
+
+      {message ? (
+        <Text accessibilityRole="alert" style={s.formMessage}>
+          {message}
+        </Text>
+      ) : null}
+
+      <Pressable
+        onPress={previewSave}
+        accessibilityRole="button"
+        accessibilityLabel={def.saveLabel}
+        style={({ pressed }) => [s.primaryButton, pressed && s.pressed]}
+      >
+        <Ionicons name="cloud-upload-outline" size={17} color={c.white} />
+        <Text style={s.primaryButtonText}>{def.saveLabel}</Text>
+      </Pressable>
+      <Text style={s.formFootnote}>지금은 저장되지 않아요 · 연결 후 담당 반·과목 권한이 서버에서 확인됩니다.</Text>
+    </View>
+  );
+}
+
+function FieldPreview({
+  field,
+  value,
+  choices,
+  onChange,
+}: {
+  field: TeacherFormField;
+  value: string;
+  /** 직급 권한으로 걸러진 선택지 */
+  choices: string[];
+  onChange: (value: string) => void;
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <View style={s.field}>
+      <Text style={s.fieldLabel}>{field.label}</Text>
+      {field.kind === 'choice' ? (
+        <View style={s.choiceRow}>
+          {choices.map((choice) => {
+            const active = value === choice;
+            return (
+              <Pressable
+                key={choice}
+                onPress={() => onChange(choice)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`${field.label} ${choice}`}
+                style={({ pressed }) => [s.choiceChip, active && s.choiceChipActive, pressed && s.pressed]}
+              >
+                <Text style={[s.choiceText, active && s.choiceTextActive]}>{choice}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : (
+        <TextInput
+          value={value}
+          onChangeText={onChange}
+          placeholder={field.placeholder}
+          placeholderTextColor={c.secondaryText}
+          accessibilityLabel={field.label}
+          multiline={field.kind === 'multiline'}
+          textAlignVertical={field.kind === 'multiline' ? 'top' : 'center'}
+          style={[s.input, field.kind === 'multiline' && s.inputMultiline]}
+        />
+      )}
+      {field.helper ? <Text style={s.fieldHelper}>{field.helper}</Text> : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 승인 대기 목록 — 승인/보류는 미리보기
+ * ------------------------------------------------------------------ */
+
+export interface ApprovalItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  meta?: string;
+}
+
+export function ApprovalGroup({
+  title,
+  caption,
+  items,
+  locked = false,
+  lockedNote,
+}: {
+  title: string;
+  caption: string;
+  items: ApprovalItem[];
+  locked?: boolean;
+  lockedNote?: string;
+}) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+  const [handled, setHandled] = useState<Record<string, 'approved' | 'held'>>({});
+  const [message, setMessage] = useState('');
+
+  const handle = (id: string, state: 'approved' | 'held') => {
+    setHandled((prev) => ({ ...prev, [id]: state }));
+    setMessage('미리보기 · 실제 승인 처리와 알림은 Supabase 연결 후 동작합니다.');
+  };
+
+  return (
+    <View style={s.approvalGroup}>
+      <View style={s.groupHeader}>
+        <Text style={s.groupTitle}>{title}</Text>
+        <Pill label={`${items.length}명 대기`} tone={locked ? 'gray' : 'orange'} />
+      </View>
+      <Text style={s.groupCaption}>{caption}</Text>
+
+      {locked ? (
+        <View style={s.lockedBox}>
+          <Ionicons name="lock-closed-outline" size={16} color={c.secondaryText} />
+          <Text style={s.lockedText}>{lockedNote ?? '이 직급은 승인 권한이 없어요.'}</Text>
+        </View>
+      ) : (
+        <>
+          {items.map((item, index) => {
+            const state = handled[item.id];
+            return (
+              <View
+                key={item.id}
+                style={[s.approvalRow, index === items.length - 1 && s.approvalRowLast]}
+              >
+                <View style={s.approvalText}>
+                  <Text style={s.approvalTitle}>{item.title}</Text>
+                  <Text style={s.approvalSubtitle}>{item.subtitle}</Text>
+                  {item.meta ? <Text style={s.approvalMeta}>{item.meta}</Text> : null}
+                </View>
+                {state ? (
+                  <Pill label={state === 'approved' ? '승인 미리보기' : '보류 미리보기'} tone={state === 'approved' ? 'green' : 'gray'} />
+                ) : (
+                  <View style={s.approvalActions}>
+                    <Pressable
+                      onPress={() => handle(item.id, 'approved')}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.title} 승인`}
+                      style={({ pressed }) => [s.miniButton, pressed && s.pressed]}
+                    >
+                      <Text style={s.miniButtonText}>승인</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => handle(item.id, 'held')}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${item.title} 보류`}
+                      style={({ pressed }) => [s.miniButtonGhost, pressed && s.pressed]}
+                    >
+                      <Text style={s.miniButtonGhostText}>보류</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </>
+      )}
+      {message ? (
+        <Text accessibilityRole="alert" style={s.formMessage}>
+          {message}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 잠긴 메뉴 카드 (권한 없음)
+ * ------------------------------------------------------------------ */
+
+export function LockedCard({ title, note }: { title: string; note: string }) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+
+  return (
+    <View style={s.lockedCard}>
+      <Ionicons name="lock-closed-outline" size={18} color={c.secondaryText} />
+      <View style={s.lockedCardText}>
+        <Text style={s.lockedCardTitle}>{title}</Text>
+        <Text style={s.lockedCardNote}>{note}</Text>
+      </View>
+      <Pill label="권한 없음" tone="gray" />
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 공통 스타일
+ * ------------------------------------------------------------------ */
+
+export function createStyles(c: Palette) {
+  return StyleSheet.create({
+    /* 배지 */
+    badgeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+    badgeScope: { ...typography.caption, color: c.secondaryText },
+
+    /* 직급 전환 */
+    switcher: { flexDirection: 'row', gap: spacing.xs, backgroundColor: c.inputFill, borderRadius: radius.pill, padding: 3 },
+    switchChip: { flex: 1, minHeight: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm },
+    switchChipActive: { backgroundColor: c.card },
+    switchText: { ...typography.footnote, fontWeight: '600', color: c.secondaryText },
+    switchTextActive: { color: c.text },
+    pressed: { opacity: 0.7 },
+
+    /* 미리보기 안내 */
+    notice: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: spacing.sm,
+      padding: spacing.s12,
+      borderRadius: radius.md,
+      backgroundColor: c.blueSoft,
+    },
+    noticeText: { ...typography.footnote, color: c.blueOnSoft, flex: 1, lineHeight: 18 },
+
+    /* 숫자 카드 */
+    stat: { flex: 1, minWidth: 84, gap: 2, padding: spacing.s12, borderRadius: radius.md, backgroundColor: c.inputFill },
+    statLabel: { ...typography.caption, color: c.secondaryText },
+    statValue: { ...typography.title2, color: c.text },
+    statCaption: { ...typography.caption2, color: c.secondaryText },
+
+    /* 권한 목록 */
+    permissionList: { gap: spacing.sm },
+    permissionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 26 },
+    permissionText: { ...typography.subhead, color: c.text, flex: 1 },
+    permissionTextOff: { color: c.tertiaryText, textDecorationLine: 'line-through' },
+
+    /* 세그먼트 탭 */
+    tabs: { flexDirection: 'row', gap: spacing.xs, backgroundColor: c.inputFill, borderRadius: radius.md, padding: 4 },
+    tab: { flex: 1, minHeight: touch.min - 6, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 6 },
+    tabActive: { backgroundColor: c.card },
+    tabText: { ...typography.footnote, fontWeight: '600', color: c.secondaryText },
+    tabTextActive: { color: c.blueOnSoft },
+
+    /* 폼 */
+    formWrap: { gap: spacing.s12 },
+    formHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.s12 },
+    formIcon: { width: 36, height: 36, borderRadius: radius.sm, backgroundColor: c.blueSoft, alignItems: 'center', justifyContent: 'center' },
+    formHeaderText: { flex: 1, gap: 2 },
+    formTitle: { ...typography.headline, color: c.text },
+    formDescription: { ...typography.footnote, color: c.secondaryText, lineHeight: 18 },
+    closeButton: { width: 32, height: 32, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.inputFill },
+    scopeRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+    scopeText: { ...typography.caption, color: c.secondaryText, flexShrink: 1 },
+    field: { gap: spacing.xs },
+    fieldLabel: { ...typography.footnote, fontWeight: '600', color: c.text },
+    choiceRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+    choiceChip: { minHeight: 34, paddingHorizontal: spacing.s12, borderRadius: radius.pill, backgroundColor: c.inputFill, alignItems: 'center', justifyContent: 'center' },
+    choiceChipActive: { backgroundColor: c.blueSoft },
+    choiceText: { ...typography.footnote, color: c.secondaryText, fontWeight: '500' },
+    choiceTextActive: { color: c.blueOnSoft, fontWeight: '600' },
+    input: {
+      minHeight: touch.min,
+      borderRadius: radius.md,
+      backgroundColor: c.inputFill,
+      paddingHorizontal: spacing.s12,
+      paddingVertical: 10,
+      ...typography.subhead,
+      color: c.text,
+    },
+    inputMultiline: { minHeight: 96 },
+    fieldHelper: { ...typography.caption, color: c.secondaryText, lineHeight: 16 },
+    formMessage: { ...typography.footnote, color: c.orangeOnSoft, lineHeight: 19 },
+    primaryButton: {
+      minHeight: touch.min,
+      borderRadius: radius.md,
+      backgroundColor: c.blueSolid,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      marginTop: spacing.xs,
+    },
+    primaryButtonText: { ...typography.subhead, color: c.white, fontWeight: '600' },
+    formFootnote: { ...typography.caption, color: c.secondaryText, textAlign: 'center', lineHeight: 16 },
+
+    /* 승인 목록 */
+    approvalGroup: { gap: spacing.xs },
+    groupHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+    groupTitle: { ...typography.headline, color: c.text },
+    groupCaption: { ...typography.caption, color: c.secondaryText, lineHeight: 16 },
+    approvalRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingVertical: spacing.s12,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+    },
+    approvalRowLast: { borderBottomWidth: 0 },
+    approvalText: { flex: 1, gap: 2 },
+    approvalTitle: { ...typography.subhead, fontWeight: '600', color: c.text },
+    approvalSubtitle: { ...typography.footnote, color: c.secondaryText },
+    approvalMeta: { ...typography.caption, color: c.tertiaryText },
+    approvalActions: { flexDirection: 'row', gap: spacing.xs },
+    miniButton: { minHeight: 34, paddingHorizontal: spacing.s12, borderRadius: radius.pill, backgroundColor: c.blueSolid, alignItems: 'center', justifyContent: 'center' },
+    miniButtonText: { ...typography.captionBold, color: c.white },
+    miniButtonGhost: { minHeight: 34, paddingHorizontal: spacing.s12, borderRadius: radius.pill, backgroundColor: c.inputFill, alignItems: 'center', justifyContent: 'center' },
+    miniButtonGhostText: { ...typography.captionBold, color: c.secondaryText },
+    lockedBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, padding: spacing.s12, borderRadius: radius.md, backgroundColor: c.inputFill },
+    lockedText: { ...typography.footnote, color: c.secondaryText, flex: 1 },
+
+    /* 잠긴 카드 */
+    lockedCard: { flexDirection: 'row', alignItems: 'center', gap: spacing.s12, padding: spacing.s12, borderRadius: radius.md, backgroundColor: c.inputFill },
+    lockedCardText: { flex: 1, gap: 2 },
+    lockedCardTitle: { ...typography.subhead, fontWeight: '600', color: c.text },
+    lockedCardNote: { ...typography.caption, color: c.secondaryText },
+  });
+}
