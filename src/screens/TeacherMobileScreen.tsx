@@ -14,6 +14,7 @@ import OfficeHoursCard from '../components/OfficeHoursCard';
 import Pill from '../components/Pill';
 import TeacherAssignmentPanel from '../components/TeacherAssignmentPanel';
 import TeacherAuthGate from '../components/TeacherAuthGate';
+import TeacherQaPanel from '../components/TeacherQaPanel';
 import {
   FormPreview,
   LockedCard,
@@ -40,17 +41,19 @@ import {
 import type { RootStackParamList } from '../navigation/types';
 import { useAuth } from '../state/AuthProvider';
 import { useApprovals } from '../data/useApprovals';
-import { useLiveClassLabels, useTeacherWrites } from '../data/useTeacherWrites';
+import { useLiveClassLabels, useClassChoiceSets, useTeacherWrites } from '../data/useTeacherWrites';
+import { useTeacherQa } from '../data/useTeacherQa';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
-type Section = 'home' | 'write' | 'approve';
+type Section = 'home' | 'write' | 'approve' | 'qa';
 
 const SECTIONS = [
   { key: 'home' as Section, label: '홈', icon: 'grid-outline' as const },
   { key: 'write' as Section, label: '작성', icon: 'create-outline' as const },
   { key: 'approve' as Section, label: '승인', icon: 'person-add-outline' as const },
+  { key: 'qa' as Section, label: '질문 답변', icon: 'chatbubbles-outline' as const },
 ];
 
 /**
@@ -88,6 +91,8 @@ function TeacherMobileContent() {
   const meta = TEACHER_ROLE_META[role];
   const approvals = useApprovals(role);
   const liveClasses = useLiveClassLabels();
+  const choiceSets = useClassChoiceSets();
+  const qa = useTeacherQa();
   const baseSummary = teacherTaskSummary(caps);
   const summary = auth.serverMode
     ? {
@@ -95,7 +100,7 @@ function TeacherMobileContent() {
         pendingStudents: approvals.students.length,
         pendingTeachers: approvals.teachers.length,
         weekChanges: 0,
-        openQuestions: 0,
+        openQuestions: qa.pendingCount,
       }
     : baseSummary;
   const sampleClasses = caps.viewAllClasses ? teacherProfile.allClasses : teacherProfile.classes;
@@ -160,6 +165,7 @@ function TeacherMobileContent() {
                 role={role}
                 scopeLabel={scopeLabel}
                 onClose={() => setOpenFormId(null)}
+                choiceSets={choiceSets}
                 onSubmit={writes.enabled ? (values) => writes.submit(openForm.id, values) : undefined}
               />
             </Card>
@@ -186,6 +192,12 @@ function TeacherMobileContent() {
                   {/* 승인 다음 단계 — 담당 반·역할 배정 (교장·교감만 저장) */}
                   <TeacherAssignmentPanel role={role} />
                 </>
+              ) : null}
+
+              {section === 'qa' ? (
+                <Card style={s.card}>
+                  <TeacherQaPanel qa={qa} />
+                </Card>
               ) : null}
             </>
           )}

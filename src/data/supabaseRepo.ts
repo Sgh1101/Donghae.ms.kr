@@ -919,6 +919,7 @@ type ProfileName = { display_name: string | null } | { display_name: string | nu
 
 type NoticeQuestionJoinRow = {
   id: string;
+  class_id: string;
   author_id: string;
   body: string;
   created_at: string;
@@ -941,10 +942,12 @@ function formatQaStamp(value: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function mapNoticeQuestion(row: NoticeQuestionJoinRow, myId: string): QaItem {
+function mapNoticeQuestion(row: NoticeQuestionJoinRow, myId: string, classLabel?: string): QaItem {
   const answerText = row.answer?.trim();
   return {
     id: row.id,
+    classId: row.class_id,
+    classLabel,
     authorId: row.author_id,
     authorLabel: profileName(row.author) ?? (row.author_id === myId ? '나' : '학생'),
     question: row.body,
@@ -961,7 +964,7 @@ function mapNoticeQuestion(row: NoticeQuestionJoinRow, myId: string): QaItem {
 }
 
 const QUESTION_SELECT =
-  'id, author_id, body, created_at, answer, answered_at, author:profiles!notice_questions_author_id_fkey(display_name), answerer:profiles!notice_questions_answered_by_fkey(display_name)';
+  'id, class_id, author_id, body, created_at, answer, answered_at, author:profiles!notice_questions_author_id_fkey(display_name), answerer:profiles!notice_questions_answered_by_fkey(display_name)';
 
 function throwIfMissingQuestionTable(error: { code?: string; message?: string; details?: string | null } | null): void {
   if (isMissingTableError(error, 'notice_questions') || isMissingTableError(error, 'notice_question_reports')) {
@@ -983,6 +986,84 @@ export async function fetchNoticeQuestions(classId: string, myId: string): Promi
     throw error;
   }
   return ((data as NoticeQuestionJoinRow[] | null) ?? []).map((row) => mapNoticeQuestion(row, myId));
+}
+
+/**
+ * 담당 교사·학교 관리자용 — 내가 답할 수 있는 반들의 질문(답변 포함)을 최근 순으로 읽는다.
+ * 반 목록은 `fetchVisibleClasses()`(0012 RLS: 관리자는 학교 전체, 그 외는 승인 소속 반)에서 온다.
+ */
+export async function fetchTeacherQuestions(input: {
+  classIds: string[];
+  myId: string;
+  classLabels?: Record<string, string>;
+}): Promise<QaItem[]> {
+  if (input.classIds.length === 0) return [];
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('notice_questions')
+    .select(QUESTION_SELECT)
+    .in('class_id', input.classIds)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
+  return ((data as NoticeQuestionJoinRow[] | null) ?? []).map((row) =>
+    mapNoticeQuestion(row, input.myId, input.classLabels?.[row.class_id]),
+  );
+}
+
+/**
+ * 교사·관리자 답변 저장. `answer`·`answered_by`·`answered_at`은 0013의 CHECK가 한 덩어리로 요구한다.
+ * 0013 트리거는 답변 주체가 본인일 때만 통과시키므로 `answeredBy`는 로그인 사용자여야 한다.
+ */
+export async function answerNoticeQuestion(input: {
+  id: string;
+  answer: string;
+  answeredBy: string;
+  myId: string;
+  classLabels?: Record<string, string>;
+}): Promise<QaItem> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('notice_questions')
+    .update({
+      answer: input.answer,
+      answered_by: input.answeredBy,
+      answered_at: new Date().toISOString(),
+    })
+    .eq('id', input.id)
+    .select(QUESTION_SELECT);
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
+  const row = (data as NoticeQuestionJoinRow[] | null)?.[0];
+  if (!row) throw new Error('답변을 저장하지 못했어요. 담당 반 질문인지 확인해 주세요.');
+  return mapNoticeQuestion(row, input.myId, input.classLabels?.[row.class_id]);
+}
+
+/** 답변 지우기 — 질문은 남기고 `answer` 세 칸만 비운다. */
+export async function clearNoticeQuestionAnswer(input: {
+  id: string;
+  myId: string;
+  classLabels?: Record<string, string>;
+}): Promise<QaItem> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('notice_questions')
+    .update({ answer: null, answered_by: null, answered_at: null })
+    .eq('id', input.id)
+    .select(QUESTION_SELECT);
+  if (error) {
+    throwIfMissingQuestionTable(error);
+    throw error;
+  }
+  const row = (data as NoticeQuestionJoinRow[] | null)?.[0];
+  if (!row) throw new Error('답변을 지우지 못했어요. 담당 반 질문인지 확인해 주세요.');
+  return mapNoticeQuestion(row, input.myId, input.classLabels?.[row.class_id]);
 }
 
 export async function insertNoticeQuestion(input: {

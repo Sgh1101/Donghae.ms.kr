@@ -15,6 +15,10 @@
 --   새 표는 GRANT를 같이 넣는다. anon 은 권한이 없다.
 --   authenticated 의 UPDATE 는 허용한 칸만. 반·작성자 변경은 권한과 트리거가 둘 다 거절한다.
 -- 이 파일은 저장소에만 있다. 실DB 적용은 이 마이그레이션을 실행하기 전이다.
+-- 2026-12-07(PR #43 리뷰): 실DB에 아직 적용하지 않은 상태라 같은 파일에서 고쳤다.
+--   ① 트리거가 담당 교사의 질문 본문 수정을 막는다(답변·숨김만).
+--   ② 답변이 달린 질문은 작성자가 본문을 고칠 수 없다.
+--   ③ service_role·psql처럼 auth.uid()가 없는 실행은 트리거가 통과시킨다(운영 정리용).
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -204,9 +208,24 @@ begin
       using errcode = '42501';
   end if;
 
+  -- service_role·psql(마이그레이션·운영 정리)에는 JWT가 없어 auth.uid()가 null이다.
+  -- RLS가 이미 이런 실행을 통과시키므로 트리거도 같은 기준으로 통과시킨다.
+  if auth.uid() is null then
+    return new;
+  end if;
+
   moderator := public.can_write_class(old.class_id);
 
   if moderator then
+    -- 답변·숨김만 허용한다. 학생이 쓴 질문 문장을 선생님이 고쳐 놓으면
+    -- 누가 쓴 말인지 남지 않으므로 본문은 작성자만 바꾼다.
+    if old.author_id is distinct from auth.uid()
+       and new.body is distinct from old.body
+    then
+      raise exception '다른 사람이 쓴 질문의 본문은 고칠 수 없습니다.'
+        using errcode = '42501';
+    end if;
+
     if new.deleted_at is not null
        and old.deleted_at is null
        and new.deleted_by is distinct from auth.uid()
@@ -236,6 +255,11 @@ begin
       using errcode = '42501';
   end if;
 
+  if old.answer is not null and new.body is distinct from old.body then
+    raise exception '답변이 달린 질문은 본문을 고칠 수 없습니다.'
+      using errcode = '42501';
+  end if;
+
   if new.deleted_at is null then
     if new.deleted_by is distinct from old.deleted_by then
       raise exception '질문 숨김 기록은 바꿀 수 없습니다.'
@@ -254,10 +278,9 @@ end;
 $$;
 
 comment on function public.guard_notice_question_update() is
-  '공지 Q&A UPDATE 에서 반·작성자 변경, 작성자의 답변 수정, 숨김 복구를 거절한다.';
+  '공지 Q&A UPDATE 에서 반·작성자 변경, 남의 본문 수정, 작성자의 답변 수정, 숨김 복구, 답변 뒤 본문 수정을 거절한다. auth.uid()가 없으면(service_role·psql) 통과.';
 
-revoke all on function public.guard_notice_question_update() from public;
-grant execute on function public.guard_notice_question_update() to authenticated;
+revoke all on function public.guard_notice_question_update() from public, anon, authenticated;
 
 drop trigger if exists guard_notice_question_update on public.notice_questions;
 create trigger guard_notice_question_update

@@ -357,6 +357,7 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         placeholder: '반을 골라 주세요',
         kind: 'choice',
         choices: ['2학년 1반', '2학년 3반'],
+        helper: '로그인하면 담당 반 중에서 고를 수 있어요.',
       },
       { key: 'subject', label: '과목', placeholder: '예: 수학', kind: 'text' },
       { key: 'title', label: '평가명', placeholder: '예: 2학기 단원 평가', kind: 'text' },
@@ -372,6 +373,14 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
     icon: 'reader-outline',
     saveLabel: '시험범위 등록 미리보기',
     fields: [
+      {
+        key: 'class',
+        label: '반',
+        placeholder: '반을 골라 주세요',
+        kind: 'choice',
+        choices: ['2학년 1반', '2학년 3반'],
+        helper: '로그인하면 담당 반 중에서 고를 수 있어요.',
+      },
       { key: 'exam', label: '시험', placeholder: '예: 2학기 기말고사', kind: 'text' },
       { key: 'subject', label: '과목', placeholder: '예: 수학', kind: 'text' },
       { key: 'range', label: '범위', placeholder: '예: 3단원 ~ 5단원', kind: 'text' },
@@ -386,6 +395,14 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
     icon: 'calendar-outline',
     saveLabel: '시간표 변경 등록 미리보기',
     fields: [
+      {
+        key: 'class',
+        label: '반',
+        placeholder: '반을 골라 주세요',
+        kind: 'choice',
+        choices: ['2학년 1반', '2학년 3반'],
+        helper: '로그인하면 담당 반 중에서 고를 수 있어요.',
+      },
       { key: 'date', label: '날짜', placeholder: '예: 2026-12-08', kind: 'text' },
       {
         key: 'period',
