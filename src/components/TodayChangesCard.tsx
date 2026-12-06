@@ -33,11 +33,11 @@ export default function TodayChangesCard({
   const summary = nothing
     ? '오늘은 달라진 것이 없어요'
     : [
-        hasTimetable ? `시간표 변경 ${changes.timetableItems.length}건` : '시간표 변경 없음',
-        hasDeadlines ? `마감 임박 ${changes.deadlineTotal}건` : '마감 임박 없음',
+        hasTimetable ? `변경 ${changes.timetableItems.length}건` : '변경 없음',
+        hasDeadlines ? `마감 임박 ${changes.deadlineTotal}건` : '마감 없음',
       ].join(' · ');
   /** 헤더 한 줄 — 날짜를 짧게 줄여 폭 390pt에서도 잘리지 않게 한다 */
-  const shortDate = changes.todayLabel.replace(/ (\d+)월 (\d+)일/, ' $1/$2');
+  const shortDate = changes.todayLabel.replace(/(\d+)월 (\d+)일/, '$1/$2');
 
   const extraDeadlines = Math.max(changes.deadlineTotal - changes.deadlineItems.length, 0);
 

@@ -14,6 +14,7 @@ import NewsletterDetailScreen from '../screens/NewsletterDetailScreen';
 import NewslettersScreen from '../screens/NewslettersScreen';
 import NoticeDetailScreen from '../screens/NoticeDetailScreen';
 import NoticesScreen from '../screens/NoticesScreen';
+import PrivacyScreen from '../screens/PrivacyScreen';
 import QuestionFormScreen from '../screens/QuestionFormScreen';
 import TeacherMobileScreen from '../screens/TeacherMobileScreen';
 import VacationScreen from '../screens/VacationScreen';
@@ -55,6 +56,7 @@ const linking = {
       Vacation: 'vacation',
       Guide: 'guide',
       Exams: 'exams',
+      Privacy: 'privacy',
     },
   },
 };
@@ -97,6 +99,7 @@ export default function RootNavigator() {
         <Stack.Screen name="Vacation" component={VacationScreen} />
         <Stack.Screen name="Guide" component={GuideScreen} />
         <Stack.Screen name="Exams" component={ExamsScreen} />
+        <Stack.Screen name="Privacy" component={PrivacyScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>
     </NavigationContainer>

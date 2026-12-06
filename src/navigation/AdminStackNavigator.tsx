@@ -2,6 +2,7 @@ import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import AdminSettingsHomeScreen from '../screens/AdminSettingsHomeScreen';
+import PrivacyScreen from '../screens/PrivacyScreen';
 import {
   StudentAccountScreen,
   StudentApprovalScreen,
@@ -26,6 +27,7 @@ export default function AdminStackNavigator() {
       <Stack.Screen name="StudentSignup" component={StudentSignupScreen} />
       <Stack.Screen name="StudentApproval" component={StudentApprovalScreen} />
       <Stack.Screen name="StudentSettings" component={StudentSettingsScreen} />
+      <Stack.Screen name="Privacy" component={PrivacyScreen} />
     </Stack.Navigator>
   );
 }

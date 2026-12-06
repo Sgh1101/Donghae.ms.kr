@@ -472,6 +472,29 @@ export async function registerParent(input: ParentRegistrationInput): Promise<Pr
   return profile as ProfileRow;
 }
 
+/* ------------------------------------------------------------------ *
+ * 개인정보 — 계정 탈퇴 요청 · 만 14세 미만 보호자 동의 (0008)
+ *   미적용 서버에서는 RPC가 없어 오류가 난다. 화면은 기기 저장 폴백을 쓴다.
+ * ------------------------------------------------------------------ */
+
+export async function requestAccountDeletion(reason?: string): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.rpc('request_account_deletion', { p_reason: reason ?? null });
+  if (error) throw error;
+}
+
+export async function recordGuardianConsent(input: {
+  relationship?: string;
+  note?: string;
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.rpc('record_guardian_consent', {
+    p_relationship: input.relationship ?? '보호자',
+    p_note: input.note ?? null,
+  });
+  if (error) throw error;
+}
+
 /** 담임이 승인할 학생 (담임 반) · 교장·교감은 학교 전체 */
 export async function fetchPendingStudents(): Promise<PendingStudentItem[]> {
   const client = requireSupabase();
