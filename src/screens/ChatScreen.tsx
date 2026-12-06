@@ -314,8 +314,10 @@ export default function ChatScreen() {
   );
 
   const canSend = draft.trim().length > 0;
-  /** 로그아웃 미리보기에서만 교사·임원·동아리·1:1 샘플 방을 보여 준다. */
+  /** 로그아웃 미리보기에서는 샘플 방을, 로그인 상태에서는 내가 실제로 속한 방·대화 상대만 보여 준다. */
   const previewRooms = !auth.serverMode;
+  const hasDirectPeers = previewRooms || directTeachers.length > 0;
+  const showRoomBar = previewRooms || roomList.length > 1 || hasDirectPeers;
 
   /** 근무시간 외 1:1 메시지 — 자동 안내 말풍선을 잠시 뒤에 남긴다 */
   const appendAutoNoticeIfNeeded = () => {
@@ -728,8 +730,8 @@ export default function ChatScreen() {
           </View>
         </View>
 
-        {/* 방 전환 바 — 미리보기에서만. 로그인 뒤에는 반 톡만 서버에 연결된다. */}
-        {previewRooms ? (
+        {/* 방 전환 바 — 미리보기(샘플 방) 또는 내가 실제로 속한 방·개인톡 상대가 있을 때 */}
+        {showRoomBar ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -758,6 +760,7 @@ export default function ChatScreen() {
               </Pressable>
             );
           })}
+          {hasDirectPeers ? (
           <Pressable
             onPress={() => setTeacherPickerOpen(true)}
             accessibilityRole="tab"
@@ -778,6 +781,7 @@ export default function ChatScreen() {
               개인톡
             </Text>
           </Pressable>
+          ) : null}
         </ScrollView>
         ) : null}
 
@@ -971,7 +975,7 @@ export default function ChatScreen() {
 
       {/* 선생님 1:1 개인톡 고르기 — 선생님을 고르면 그 선생님과의 방으로 이동 */}
       <Modal
-        visible={previewRooms && teacherPickerOpen}
+        visible={hasDirectPeers && teacherPickerOpen}
         transparent
         animationType="fade"
         statusBarTranslucent
