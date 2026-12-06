@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -13,7 +13,7 @@ import {
   schoolProfile,
   todayMeal,
 } from '../data/sample';
-import { palette, spacing, typography } from '../theme';
+import { radius, shadow, spacing, typography, useColors, type Palette } from '../theme';
 import type { AcademicEventKind, NoticeCategory } from '../types';
 
 const CATEGORY_TONE: Record<NoticeCategory, PillTone> = {
@@ -35,6 +35,9 @@ function showComingSoon(title: string) {
 }
 
 export default function SchoolScreen() {
+  const c = useColors();
+  const styles = useMemo(() => createStyles(c), [c]);
+
   return (
     <Screen title="우리 학교" subtitle={`${schoolProfile.name} · ${schoolProfile.region}`}>
       {/* 다가오는 학사일정 */}
@@ -45,7 +48,7 @@ export default function SchoolScreen() {
             onPress={() => showComingSoon(event.title)}
             accessibilityRole="button"
             accessibilityLabel={`${event.title}, ${event.dday}일 남음`}
-            style={({ pressed }) => [styles.ddayCard, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.ddayCard, pressed && styles.cardPressed]}
           >
             <Pill label={event.kind} tone={EVENT_TONE[event.kind]} />
             <Text style={styles.ddayNumber}>D-{event.dday}</Text>
@@ -61,7 +64,7 @@ export default function SchoolScreen() {
       <SectionHeader title="교장 선생님 말씀" caption={principalMessage.date} />
       <Card>
         <View style={styles.quoteRow}>
-          <Ionicons name="chatbox-ellipses-outline" size={22} color={palette.blue} />
+          <Ionicons name="chatbox-ellipses-outline" size={22} color={c.blue} />
           <Text style={styles.quoteTitle}>{principalMessage.title}</Text>
         </View>
         <Text style={styles.quoteBody}>{principalMessage.message}</Text>
@@ -76,7 +79,8 @@ export default function SchoolScreen() {
             <Text style={styles.mealType}>{todayMeal.type}</Text>
             <Text style={styles.mealCalories}>{todayMeal.calories}</Text>
           </View>
-          <Pill label="NEIS 연동 예정" tone="green" />
+          {/* 초록 = 완료/정상의 의미. 아직 연동 전이므로 회색 중립 라벨을 쓴다. */}
+          <Pill label="NEIS 연동 예정" tone="gray" />
         </View>
         <View style={styles.mealList}>
           {todayMeal.dishes.map((dish) => (
@@ -102,16 +106,19 @@ export default function SchoolScreen() {
             key={notice.id}
             onPress={() => showComingSoon(notice.title)}
             accessibilityRole="button"
-            accessibilityLabel={notice.title}
+            accessibilityLabel={`${notice.category}, ${notice.title}, ${notice.date}${
+              notice.isNew ? ', 새 글' : ''
+            }`}
             style={({ pressed }) => [
               styles.noticeRow,
               index < schoolNotices.length - 1 && styles.noticeDivider,
-              pressed && styles.pressed,
+              pressed && styles.cardPressed,
             ]}
           >
             <View style={styles.noticeTop}>
               <Pill label={notice.category} tone={CATEGORY_TONE[notice.category]} />
-              {notice.isNew ? <Pill label="NEW" tone="red" solid /> : null}
+              {/* NEW와 시험 D-day가 같은 빨강을 쓰지 않도록 NEW는 파랑으로 분리 */}
+              {notice.isNew ? <Pill label="NEW" tone="blue" solid /> : null}
               <Text style={styles.noticeDate}>{notice.date}</Text>
             </View>
             <Text style={styles.noticeTitle}>{notice.title}</Text>
@@ -125,139 +132,135 @@ export default function SchoolScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  ddayRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  ddayCard: {
-    flex: 1,
-    backgroundColor: palette.card,
-    borderRadius: 18,
-    padding: 12,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 2,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  ddayNumber: {
-    fontSize: 26,
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    color: palette.text,
-    marginTop: spacing.sm,
-  },
-  ddayTitle: {
-    ...typography.footnote,
-    fontWeight: '600',
-    color: palette.text,
-    marginTop: 2,
-  },
-  ddayDate: {
-    fontSize: 11,
-    color: palette.tertiaryText,
-    marginTop: 2,
-  },
-  quoteRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  quoteTitle: {
-    ...typography.headline,
-    color: palette.text,
-    flex: 1,
-  },
-  quoteBody: {
-    ...typography.subhead,
-    color: palette.secondaryText,
-    lineHeight: 23,
-  },
-  quoteAuthor: {
-    ...typography.footnote,
-    color: palette.tertiaryText,
-    marginTop: spacing.md,
-    textAlign: 'right',
-  },
-  mealHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  mealType: {
-    ...typography.headline,
-    color: palette.text,
-  },
-  mealCalories: {
-    ...typography.footnote,
-    color: palette.tertiaryText,
-    marginTop: 2,
-  },
-  mealList: {
-    gap: 8,
-  },
-  mealItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  mealDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: palette.blue,
-  },
-  mealDish: {
-    ...typography.body,
-    color: palette.text,
-  },
-  allergen: {
-    ...typography.footnote,
-    color: palette.secondaryText,
-    marginTop: spacing.md,
-  },
-  mealNote: {
-    fontSize: 12,
-    color: palette.tertiaryText,
-    marginTop: 6,
-  },
-  noticeCard: {
-    overflow: 'hidden',
-  },
-  noticeRow: {
-    paddingHorizontal: 18,
-    paddingVertical: 14,
-  },
-  noticeDivider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.separator,
-  },
-  noticeTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
-  },
-  noticeDate: {
-    ...typography.footnote,
-    fontSize: 12,
-    color: palette.tertiaryText,
-    marginLeft: 'auto',
-  },
-  noticeTitle: {
-    ...typography.body,
-    fontWeight: '600',
-    color: palette.text,
-  },
-  noticeSummary: {
-    ...typography.footnote,
-    color: palette.secondaryText,
-    marginTop: 3,
-  },
-});
+function createStyles(c: Palette) {
+  return StyleSheet.create({
+    ddayRow: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    ddayCard: {
+      flex: 1,
+      backgroundColor: c.card,
+      borderRadius: radius.lg,
+      padding: spacing.s12,
+      ...shadow,
+    },
+    cardPressed: {
+      backgroundColor: c.cardPressed,
+    },
+    ddayNumber: {
+      ...typography.title1,
+      fontVariant: ['tabular-nums'],
+      color: c.text,
+      marginTop: spacing.sm,
+    },
+    ddayTitle: {
+      ...typography.footnote,
+      fontWeight: '600',
+      color: c.text,
+      marginTop: 2,
+    },
+    ddayDate: {
+      ...typography.caption2,
+      color: c.secondaryText,
+      marginTop: 2,
+    },
+    quoteRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginBottom: spacing.sm,
+    },
+    quoteTitle: {
+      ...typography.headline,
+      color: c.text,
+      flex: 1,
+    },
+    quoteBody: {
+      ...typography.subhead,
+      color: c.secondaryText,
+      lineHeight: 22,
+    },
+    quoteAuthor: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: spacing.md,
+      textAlign: 'right',
+    },
+    mealHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    mealType: {
+      ...typography.headline,
+      color: c.text,
+    },
+    mealCalories: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: 2,
+    },
+    mealList: {
+      gap: spacing.sm,
+    },
+    mealItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+    },
+    mealDot: {
+      width: 5,
+      height: 5,
+      borderRadius: 3,
+      backgroundColor: c.blue,
+    },
+    mealDish: {
+      ...typography.body,
+      color: c.text,
+    },
+    allergen: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: spacing.md,
+    },
+    mealNote: {
+      ...typography.caption,
+      color: c.secondaryText,
+      marginTop: 6,
+    },
+    noticeCard: {
+      overflow: 'hidden',
+    },
+    noticeRow: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: 14,
+    },
+    noticeDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+    },
+    noticeTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 6,
+    },
+    noticeDate: {
+      ...typography.caption2,
+      color: c.secondaryText,
+      marginLeft: 'auto',
+    },
+    noticeTitle: {
+      ...typography.body,
+      fontWeight: '600',
+      color: c.text,
+    },
+    noticeSummary: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: 3,
+    },
+  });
+}

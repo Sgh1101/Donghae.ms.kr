@@ -1,40 +1,44 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
-import { palette, radius } from '../theme';
+import { radius, typography, useColors, type Palette } from '../theme';
 
 export type PillTone = 'blue' | 'green' | 'orange' | 'red' | 'purple' | 'gray';
 
 interface PillProps {
   label: string;
   tone?: PillTone;
-  /** 진한 배경 + 흰 글자 */
+  /** 진한 바탕 + 흰 글자. 꼭 필요한 곳(긴급·NEW)에만 쓴다. */
   solid?: boolean;
   style?: ViewStyle;
 }
 
-const TONES: Record<PillTone, { bg: string; fg: string; solidBg: string }> = {
-  blue: { bg: palette.blueSoft, fg: palette.blue, solidBg: palette.blue },
-  green: { bg: palette.greenSoft, fg: '#1E8E3E', solidBg: palette.green },
-  orange: { bg: palette.orangeSoft, fg: '#B26A00', solidBg: palette.orange },
-  red: { bg: palette.redSoft, fg: palette.red, solidBg: palette.red },
-  purple: { bg: palette.purpleSoft, fg: palette.purple, solidBg: palette.purple },
-  gray: { bg: '#EFEFF4', fg: palette.secondaryText, solidBg: palette.secondaryText },
-};
+/**
+ * 상태·분류를 나타내는 작은 알약 라벨 (D-3, 수행평가, 학사 …)
+ *
+ * 색 대비 메모
+ *  - 옅은 바탕 + 진한 글자 조합은 12pt 600에서 4.5:1 이상 (아래 tones 주석)
+ *  - solid 조합은 흰 글자와 5:1 이상 나오는 *Solid 토큰을 쓴다.
+ *    (systemGreen #34C759 위 흰 글자는 2.2:1로 읽기 어렵다 — HIG Accessibility 4.5:1)
+ */
+function tones(c: Palette) {
+  return {
+    blue: { bg: c.blueSoft, fg: c.blueOnSoft, solidBg: c.blueSolid },
+    green: { bg: c.greenSoft, fg: c.greenOnSoft, solidBg: c.greenSolid },
+    orange: { bg: c.orangeSoft, fg: c.orangeOnSoft, solidBg: c.orangeSolid },
+    red: { bg: c.redSoft, fg: c.redOnSoft, solidBg: c.redSolid },
+    purple: { bg: c.purpleSoft, fg: c.purpleOnSoft, solidBg: c.purpleSolid },
+    gray: { bg: c.surface, fg: c.secondaryText, solidBg: c.graySolid },
+  } as const;
+}
 
-/** 상태·분류를 나타내는 작은 알약 라벨 (D-3, 수행평가, 학사 …) */
 export default function Pill({ label, tone = 'gray', solid = false, style }: PillProps) {
-  const toneSet = TONES[tone];
+  const c = useColors();
+  const toneSet = useMemo(() => tones(c), [c])[tone];
 
   return (
-    <View
-      style={[
-        styles.pill,
-        { backgroundColor: solid ? toneSet.solidBg : toneSet.bg },
-        style,
-      ]}
-    >
-      <Text style={[styles.label, { color: solid ? palette.white : toneSet.fg }]}>{label}</Text>
+    <View style={[styles.pill, { backgroundColor: solid ? toneSet.solidBg : toneSet.bg }, style]}>
+      <Text style={[styles.label, { color: solid ? c.white : toneSet.fg }]}>{label}</Text>
     </View>
   );
 }
@@ -42,13 +46,11 @@ export default function Pill({ label, tone = 'gray', solid = false, style }: Pil
 const styles = StyleSheet.create({
   pill: {
     borderRadius: radius.pill,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     alignSelf: 'flex-start',
   },
   label: {
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.1,
+    ...typography.captionBold,
   },
 });

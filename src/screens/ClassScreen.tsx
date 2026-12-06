@@ -16,7 +16,7 @@ import {
   qaItems,
   schoolProfile,
 } from '../data/sample';
-import { palette, radius, spacing, typography } from '../theme';
+import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { QaItem } from '../types';
 
 function ddayTone(dday: number): 'red' | 'orange' | 'blue' {
@@ -26,6 +26,8 @@ function ddayTone(dday: number): 'red' | 'orange' | 'blue' {
 }
 
 export default function ClassScreen() {
+  const c = useColors();
+  const styles = useMemo(() => createStyles(c), [c]);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [blockedIds, setBlockedIds] = useState<Record<string, boolean>>({});
 
@@ -59,7 +61,7 @@ export default function ClassScreen() {
       <SectionHeader title="수행평가 · 과제" caption="마감이 가까운 순서" />
       <View style={styles.assignmentList}>
         {assignments.map((assignment) => (
-          <Card key={assignment.id} style={styles.assignmentCard}>
+          <Card key={assignment.id}>
             <View style={styles.assignmentHeader}>
               <View style={styles.subjectRow}>
                 <View style={styles.subjectDot} />
@@ -122,7 +124,7 @@ export default function ClassScreen() {
       {/* 공지 Q&A */}
       <SectionHeader
         title="공지 Q&A"
-        caption="신고·차단 기능 포함 (Play UGC 정책)"
+        caption="질문·답변 · 신고·차단 가능"
         actionLabel="질문하기"
         onPressAction={() =>
           Alert.alert('질문하기', '질문 작성 화면은 Phase 2에서 연결됩니다.')
@@ -137,7 +139,7 @@ export default function ClassScreen() {
           <Card key={item.id} style={styles.qaCard}>
             <View style={styles.qaHeader}>
               <View style={styles.avatar}>
-                <Ionicons name="person" size={14} color={palette.secondaryText} />
+                <Ionicons name="person" size={14} color={c.secondaryText} />
               </View>
               <Text style={styles.qaAuthor}>{item.authorLabel}</Text>
               <Text style={styles.qaDate}>{item.createdAt}</Text>
@@ -147,7 +149,7 @@ export default function ClassScreen() {
             {item.answer ? (
               <View style={styles.answerBox}>
                 <View style={styles.answerHeader}>
-                  <Ionicons name="shield-checkmark" size={14} color={palette.blue} />
+                  <Ionicons name="shield-checkmark" size={14} color={c.blue} />
                   <Text style={styles.answerAuthor}>{item.answer.author}</Text>
                   <Text style={styles.qaDate}>{item.answer.createdAt}</Text>
                 </View>
@@ -162,18 +164,20 @@ export default function ClassScreen() {
                 onPress={() => handleReport(item)}
                 accessibilityRole="button"
                 accessibilityLabel="이 글 신고하기"
+                hitSlop={touch.hitSlop}
                 style={({ pressed }) => [styles.qaAction, pressed && styles.pressed]}
               >
-                <Ionicons name="flag-outline" size={14} color={palette.tertiaryText} />
+                <Ionicons name="flag-outline" size={14} color={c.secondaryText} />
                 <Text style={styles.qaActionText}>신고</Text>
               </Pressable>
               <Pressable
                 onPress={() => handleBlock(item)}
                 accessibilityRole="button"
                 accessibilityLabel="이 작성자 차단하기"
+                hitSlop={touch.hitSlop}
                 style={({ pressed }) => [styles.qaAction, pressed && styles.pressed]}
               >
-                <Ionicons name="ban-outline" size={14} color={palette.tertiaryText} />
+                <Ionicons name="ban-outline" size={14} color={c.secondaryText} />
                 <Text style={styles.qaActionText}>차단</Text>
               </Pressable>
             </View>
@@ -184,137 +188,141 @@ export default function ClassScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  assignmentList: {
-    gap: 10,
-  },
-  assignmentCard: {
-    padding: 16,
-  },
-  assignmentHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-  },
-  subjectRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  subjectDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: palette.blue,
-  },
-  subject: {
-    ...typography.caption,
-    color: palette.secondaryText,
-  },
-  assignmentTitle: {
-    ...typography.headline,
-    color: palette.text,
-  },
-  assignmentDescription: {
-    ...typography.footnote,
-    color: palette.secondaryText,
-    marginTop: 4,
-  },
-  assignmentDue: {
-    ...typography.footnote,
-    fontSize: 12,
-    color: palette.tertiaryText,
-    marginTop: 8,
-  },
-  progressBlock: {
-    paddingBottom: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.separator,
-    gap: 8,
-  },
-  progressLabel: {
-    ...typography.footnote,
-    color: palette.secondaryText,
-  },
-  emptyText: {
-    ...typography.subhead,
-    color: palette.tertiaryText,
-    textAlign: 'center',
-  },
-  qaCard: {
-    padding: 16,
-    marginBottom: 10,
-  },
-  qaHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
-  },
-  avatar: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    backgroundColor: '#EFEFF4',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qaAuthor: {
-    ...typography.footnote,
-    fontWeight: '600',
-    color: palette.text,
-  },
-  qaDate: {
-    fontSize: 11,
-    color: palette.tertiaryText,
-    marginLeft: 'auto',
-  },
-  qaQuestion: {
-    ...typography.body,
-    color: palette.text,
-  },
-  answerBox: {
-    marginTop: spacing.md,
-    backgroundColor: palette.blueSoft,
-    borderRadius: radius.md,
-    padding: 12,
-  },
-  answerHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    marginBottom: 4,
-  },
-  answerAuthor: {
-    ...typography.caption,
-    color: palette.blue,
-  },
-  answerText: {
-    ...typography.footnote,
-    color: palette.text,
-    lineHeight: 20,
-  },
-  waitingPill: {
-    marginTop: spacing.md,
-  },
-  qaActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.md,
-    marginTop: spacing.md,
-  },
-  qaAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-  },
-  qaActionText: {
-    fontSize: 12,
-    color: palette.tertiaryText,
-    fontWeight: '600',
-  },
-  pressed: {
-    opacity: 0.5,
-  },
-});
+function createStyles(c: Palette) {
+  return StyleSheet.create({
+    assignmentList: {
+      gap: 10,
+    },
+    assignmentHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.sm,
+    },
+    subjectRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+    },
+    subjectDot: {
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      backgroundColor: c.blue,
+    },
+    subject: {
+      ...typography.caption,
+      fontWeight: '600',
+      color: c.secondaryText,
+    },
+    assignmentTitle: {
+      ...typography.headline,
+      color: c.text,
+    },
+    assignmentDescription: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: 4,
+    },
+    assignmentDue: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: spacing.sm,
+    },
+    progressBlock: {
+      paddingBottom: spacing.md,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+      gap: spacing.sm,
+    },
+    progressLabel: {
+      ...typography.footnote,
+      color: c.secondaryText,
+    },
+    emptyText: {
+      ...typography.subhead,
+      color: c.secondaryText,
+      textAlign: 'center',
+    },
+    qaCard: {
+      marginBottom: 10,
+    },
+    qaHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginBottom: 8,
+    },
+    avatar: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      backgroundColor: c.surface,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    qaAuthor: {
+      ...typography.footnote,
+      fontWeight: '600',
+      color: c.text,
+    },
+    qaDate: {
+      ...typography.caption2,
+      color: c.secondaryText,
+      marginLeft: 'auto',
+    },
+    qaQuestion: {
+      ...typography.body,
+      color: c.text,
+    },
+    answerBox: {
+      marginTop: spacing.md,
+      backgroundColor: c.blueSoft,
+      borderRadius: radius.md,
+      padding: spacing.s12,
+    },
+    answerHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      marginBottom: 4,
+    },
+    answerAuthor: {
+      ...typography.caption,
+      fontWeight: '600',
+      color: c.blueOnSoft,
+    },
+    answerText: {
+      ...typography.footnote,
+      color: c.text,
+      lineHeight: 20,
+    },
+    waitingPill: {
+      marginTop: spacing.md,
+    },
+    qaActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: spacing.sm,
+      marginTop: spacing.sm,
+    },
+    qaAction: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 3,
+      minHeight: touch.min,
+      minWidth: touch.min,
+      paddingHorizontal: spacing.sm,
+    },
+    qaActionText: {
+      ...typography.caption,
+      fontWeight: '600',
+      color: c.secondaryText,
+    },
+    pressed: {
+      backgroundColor: c.cardPressed,
+      borderRadius: radius.sm,
+    },
+  });
+}

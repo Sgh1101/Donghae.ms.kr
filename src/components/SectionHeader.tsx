@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { palette, spacing, typography } from '../theme';
+import { spacing, touch, typography, useColors } from '../theme';
 
 interface SectionHeaderProps {
   title: string;
@@ -10,27 +10,40 @@ interface SectionHeaderProps {
   onPressAction?: () => void;
 }
 
-/** 카드 묶음 위의 섹션 제목 + 선택적 '모두 보기' 액션 */
+/**
+ * 카드 묶음 위의 섹션 제목 + 선택적 액션
+ *  - 카드와 같은 16pt 여백선에 맞춘다 (HIG Layout: 정렬로 그룹을 보여 준다)
+ *  - 액션은 최소 44×44pt 터치 영역 (HIG Accessibility / Buttons)
+ */
 export default function SectionHeader({
   title,
   caption,
   actionLabel,
   onPressAction,
 }: SectionHeaderProps) {
+  const c = useColors();
+
   return (
     <View style={styles.row}>
       <View style={styles.textBlock}>
-        <Text style={styles.title}>{title}</Text>
-        {caption ? <Text style={styles.caption}>{caption}</Text> : null}
+        <Text style={[styles.title, { color: c.text }]} accessibilityRole="header">
+          {title}
+        </Text>
+        {caption ? <Text style={[styles.caption, { color: c.secondaryText }]}>{caption}</Text> : null}
       </View>
       {actionLabel ? (
         <Pressable
           onPress={onPressAction}
           accessibilityRole="button"
           accessibilityLabel={`${title} ${actionLabel}`}
-          hitSlop={8}
+          hitSlop={touch.hitSlop}
+          style={styles.action}
         >
-          <Text style={styles.action}>{actionLabel}</Text>
+          {({ pressed }) => (
+            <Text style={[styles.actionText, { color: c.blue }, pressed && styles.pressedText]}>
+              {actionLabel}
+            </Text>
+          )}
         </Pressable>
       ) : null}
     </View>
@@ -44,24 +57,30 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     marginTop: spacing.xl,
     marginBottom: spacing.sm,
-    paddingHorizontal: spacing.xs,
   },
   textBlock: {
     flex: 1,
+    paddingRight: spacing.sm,
   },
   title: {
-    ...typography.title,
-    fontSize: 20,
-    color: palette.text,
+    ...typography.title3,
+    fontWeight: '700',
   },
   caption: {
     ...typography.footnote,
-    color: palette.tertiaryText,
     marginTop: 2,
   },
   action: {
+    minHeight: touch.min,
+    minWidth: touch.min,
+    justifyContent: 'center',
+    alignItems: 'flex-end',
+  },
+  actionText: {
     ...typography.subhead,
-    color: palette.blue,
     fontWeight: '600',
+  },
+  pressedText: {
+    opacity: 0.4,
   },
 });
