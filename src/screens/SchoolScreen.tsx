@@ -66,16 +66,20 @@ export default function SchoolScreen() {
         ))}
       </View>
 
-      {/* 교장 선생님 말씀 */}
-      <SectionHeader title="교장 선생님 말씀" caption={principalMessage.date} />
-      <Card>
-        <View style={styles.quoteRow}>
-          <Ionicons name="chatbox-ellipses-outline" size={22} color={c.blue} />
-          <Text style={styles.quoteTitle}>{principalMessage.title}</Text>
-        </View>
-        <Text style={styles.quoteBody}>{principalMessage.message}</Text>
-        <Text style={styles.quoteAuthor}>— {principalMessage.author}</Text>
-      </Card>
+      {/* 교장 선생님 말씀 — 등록된 말씀이 없으면 섹션 자체를 숨긴다 (빈 카드·안내 문구도 두지 않음) */}
+      {principalMessage ? (
+        <>
+          <SectionHeader title="교장 선생님 말씀" caption={principalMessage.date} />
+          <Card>
+            <View style={styles.quoteRow}>
+              <Ionicons name="chatbox-ellipses-outline" size={22} color={c.blue} />
+              <Text style={styles.quoteTitle}>{principalMessage.title}</Text>
+            </View>
+            <Text style={styles.quoteBody}>{principalMessage.message}</Text>
+            <Text style={styles.quoteAuthor}>— {principalMessage.author}</Text>
+          </Card>
+        </>
+      ) : null}
 
       {/* 오늘의 급식 */}
       <SectionHeader title="오늘의 급식" caption={`${todayMeal.date} · ${todayMeal.type}`} />
