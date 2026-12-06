@@ -7,6 +7,8 @@
 [![Platform](https://img.shields.io/badge/Platform-Android%20(Play%20Store)-green)]()
 [![Stack](https://img.shields.io/badge/Expo-SDK%2058-black)]()
 
+**공개 저장소**: <https://github.com/Sgh1101/Donghae.ms.kr> — 저장소 이름은 `Donghae.ms.kr`, 앱 이름은 `ClassBoard`입니다.
+
 ---
 
 ## 1. 프로젝트 목적
@@ -114,6 +116,8 @@ classboard/
 **요구 사항**: Node.js 20 LTS 이상, Android 기기(Expo Go 앱) 또는 에뮬레이터
 
 ```bash
+git clone https://github.com/Sgh1101/Donghae.ms.kr.git
+cd Donghae.ms.kr
 npm install
 npx expo start
 ```
@@ -193,7 +197,7 @@ eas build --platform android --profile production
 
 | Phase | 내용 | 상태 |
 | --- | --- | --- |
-| 1 | 기획 & 저장소 세팅 | 🟢 진행 중 |
+| 1 | 기획 & 저장소 세팅 | 🟢 완료 |
 | 2 | 애플 스타일 UI & 핵심 화면 완성 | ⚪ |
 | 3 | NEIS 급식/학사일정 연동 · 관리자 모드 · 서버 저장 | ⚪ |
 | 4 | Android `.aab` 빌드 · 12명 × 14일 클로즈드 테스트 | ⚪ |
