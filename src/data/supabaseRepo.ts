@@ -1032,6 +1032,11 @@ interface NewsletterRow {
   attachments: unknown;
   /** 0004 마이그레이션 적용 전에는 이 키가 내려오지 않는다 */
   source_url?: string | null;
+  /** 0006 마이그레이션 적용 전에는 이 키들이 내려오지 않는다 */
+  target_grades?: number[] | null;
+  requires_response?: boolean | null;
+  response_deadline?: string | null;
+  response_kind?: string | null;
   published_at: string | null;
   created_at: string;
 }
@@ -1060,15 +1065,20 @@ export async function fetchNewsletters(limit = 30): Promise<Newsletter[]> {
       .order('created_at', { ascending: false })
       .limit(limit);
 
-  let { data, error } = await query(`${NEWSLETTER_COLUMNS}, source_url`);
-  if (error && isUnknownColumnError(error, 'source_url')) {
-    // 0004 이전 서버 — 컬럼 없이 읽고, 주소는 attachments jsonb에서 꺼낸다.
+  // `*`로 읽어 0004(source_url)·0006(target_grades·requires_response 등) 적용 여부와 무관하게
+  // 서버에 있는 컬럼만 받는다. 없는 컬럼은 undefined → 아래에서 기본값으로 바뀐다.
+  let { data, error } = await query('*');
+  if (error) {
+    // 혹시 `*` 선택이 막히는 환경이면 0004 이전 컬럼으로 대신 읽는다.
     ({ data, error } = await query(NEWSLETTER_COLUMNS));
   }
   if (error) throw error;
   return ((data as NewsletterRow[] | null) ?? []).map((row) => {
     const body = row.body ?? '';
     const publishedAt = row.published_at ?? row.created_at;
+    const grades = sanitizeGrades(row.target_grades);
+    const responseKind =
+      row.response_kind === '동의' || row.response_kind === '제출' ? row.response_kind : null;
     return {
       id: row.id,
       title: row.title,
@@ -1076,11 +1086,85 @@ export async function fetchNewsletters(limit = 30): Promise<Newsletter[]> {
       summary: body.replace(/\s+/g, ' ').slice(0, 90),
       attachments: toAttachments(row.attachments),
       targetGrade: row.target_grade,
+      targetGrades: grades.length > 0 ? grades : null,
+      requiresResponse: Boolean(row.requires_response),
+      responseDeadline: row.response_deadline ?? null,
+      responseKind,
       date: isoDate(publishedAt),
       isNew: Date.now() - new Date(publishedAt).getTime() < 3 * 86_400_000,
       sourceUrl: safeSourceUrl(row.source_url) ?? readSourceLinkUrl(row.attachments),
     };
   });
+}
+
+/* ------------------------------------------------------------------ *
+ * 가정통신문 동의·제출 기록 (newsletter_submissions — 0006)
+ *  - 학생은 자기 행만 쓰고 읽는다. 미적용 서버에서는 '없는 테이블' 오류가 나므로
+ *    호출부(`useNewsletterResponses`)가 기기 저장으로 대신한다.
+ * ------------------------------------------------------------------ */
+
+export interface NewsletterResponseRow {
+  newsletterId: string;
+  kind: '동의' | '제출';
+  acknowledgedAt: string;
+}
+
+/**
+ * 0006 테이블이 없는 서버인지 — PGRST205(테이블 없음/스키마 캐시) · 42P01(undefined_table)
+ */
+function isMissingTableError(error: { code?: string; message?: string; details?: string | null } | null): boolean {
+  if (!error) return false;
+  if (error.code === '42P01' || error.code === 'PGRST205') return true;
+  const text = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
+  return text.includes('newsletter_submissions') && (text.includes('does not exist') || text.includes('schema cache'));
+}
+
+/** 내가 동의·제출한 가정통신문 목록 */
+export async function fetchNewsletterResponses(studentId: string): Promise<NewsletterResponseRow[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('newsletter_submissions')
+    .select('newsletter_id, kind, acknowledged_at')
+    .eq('student_id', studentId);
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw error;
+  }
+  type Row = { newsletter_id: string; kind: string; acknowledged_at: string };
+  return ((data as Row[] | null) ?? []).map((row) => ({
+    newsletterId: row.newsletter_id,
+    kind: row.kind === '제출' ? '제출' : '동의',
+    acknowledgedAt: row.acknowledged_at,
+  }));
+}
+
+/** 동의·제출 체크 저장 — 체크 해제는 행을 지운다 */
+export async function setNewsletterResponse(input: {
+  newsletterId: string;
+  studentId: string;
+  kind: '동의' | '제출';
+  checked: boolean;
+}): Promise<void> {
+  const client = requireSupabase();
+  if (!input.checked) {
+    const { error } = await client
+      .from('newsletter_submissions')
+      .delete()
+      .eq('newsletter_id', input.newsletterId)
+      .eq('student_id', input.studentId);
+    if (error && !isMissingTableError(error)) throw error;
+    return;
+  }
+  const { error } = await client.from('newsletter_submissions').upsert(
+    {
+      newsletter_id: input.newsletterId,
+      student_id: input.studentId,
+      kind: input.kind,
+      acknowledged_at: new Date().toISOString(),
+    },
+    { onConflict: 'newsletter_id,student_id' },
+  );
+  if (error && !isMissingTableError(error)) throw error;
 }
 
 /* ------------------------------------------------------------------ *
