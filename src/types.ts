@@ -158,6 +158,8 @@ export interface QaItem {
   question: string;
   createdAt: string;
   answer?: QaAnswer;
+  /** 서버 질문의 작성자. 샘플 질문에는 없다. 차단은 이 값으로 user_blocks에 넣는다. */
+  authorId?: string;
   /** 내가 쓴 질문이면 true — 수정·삭제 버튼을 노출 */
   isMine?: boolean;
 }

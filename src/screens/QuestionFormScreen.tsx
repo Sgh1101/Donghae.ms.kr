@@ -6,7 +6,9 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import Card from '../components/Card';
 import Screen from '../components/Screen';
 import { useQaStore } from '../data/QaContext';
+import { describeSupabaseError } from '../lib/supabase';
 import type { RootStackParamList } from '../navigation/types';
+import { useAuth } from '../state/AuthProvider';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'QuestionForm'>;
@@ -16,13 +18,15 @@ const MIN_QUESTION_LENGTH = 5;
 export default function QuestionFormScreen({ route, navigation }: Props) {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
+  const auth = useAuth();
   const { questionId } = route.params;
-  const { items, createQuestion, updateQuestion } = useQaStore();
+  const { items, serverBacked, missingTable, createQuestion, updateQuestion } = useQaStore();
   const existingQuestion = questionId ? items.find((item) => item.id === questionId) : undefined;
   const isEditing = Boolean(questionId);
   const canEdit = !isEditing || Boolean(existingQuestion?.isMine);
   const [question, setQuestion] = useState(existingQuestion?.question ?? '');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const handleSave = () => {
     const trimmed = question.trim();
@@ -30,16 +34,27 @@ export default function QuestionFormScreen({ route, navigation }: Props) {
       setError(`질문을 ${MIN_QUESTION_LENGTH}자 이상 입력해 주세요.`);
       return;
     }
-    if (isEditing && existingQuestion?.isMine && questionId) {
-      updateQuestion(questionId, trimmed);
-    } else if (!isEditing) {
-      createQuestion(trimmed);
-    } else {
+    if (isEditing && !(existingQuestion?.isMine && questionId)) {
       setError('본인이 작성한 질문만 수정할 수 있어요.');
       return;
     }
-    navigation.goBack();
+    setSaving(true);
+    const save = isEditing && questionId ? updateQuestion(questionId, trimmed) : createQuestion(trimmed);
+    void save
+      .then(() => navigation.goBack())
+      .catch((saveError: unknown) => {
+        setError(describeSupabaseError(saveError));
+        setSaving(false);
+      });
   };
+
+  const saveNote = serverBacked
+    ? missingTable
+      ? '질문 표가 아직 서버에 없어요. 0013을 적용한 뒤에 저장돼요.'
+      : '질문은 우리 반 서버에 저장돼요. 부적절한 글은 신고할 수 있어요.'
+    : auth.serverMode
+      ? '승인된 반 소속이 있어야 질문을 서버에 남길 수 있어요.'
+      : '미리보기에서는 질문이 이 실행 중에만 남아요. 로그인하면 서버에 저장돼요.';
 
   return (
     <Screen
@@ -106,14 +121,13 @@ export default function QuestionFormScreen({ route, navigation }: Props) {
           </Card>
 
           <PrimaryButton
-            label={isEditing ? '수정 완료' : '질문 등록'}
+            label={saving ? '저장 중…' : isEditing ? '수정 완료' : '질문 등록'}
             onPress={handleSave}
+            disabled={saving}
             styles={styles}
             iconColor={c.white}
           />
-          <Text style={styles.demoNote}>
-            데모에서는 질문이 이 기기의 현재 실행 중에만 유지되며, 서버 저장은 아직 연결되지 않았습니다.
-          </Text>
+          <Text style={styles.demoNote}>{saveNote}</Text>
         </>
       )}
     </Screen>
@@ -123,19 +137,23 @@ export default function QuestionFormScreen({ route, navigation }: Props) {
 function PrimaryButton({
   label,
   onPress,
+  disabled,
   styles,
   iconColor,
 }: {
   label: string;
   onPress: () => void;
+  disabled?: boolean;
   styles: ReturnType<typeof createStyles>;
   iconColor: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled: Boolean(disabled) }}
       hitSlop={touch.hitSlop}
       style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}
     >
