@@ -32,7 +32,7 @@
 
 - [x] 제품 기획 확정: **학교(전체) + 반** 통합 구조
 - [x] 자유 채팅 대신 **공지 Q&A(신고·차단 포함)** 로 UGC 범위 제한 — Play 심사 통과 전략
-- [x] 저장소 생성 `Sgh1101/classboard`
+- [ ] 저장소 생성 `Sgh1101/classboard` — **은찬 님 대기 중** (GitHub App 권한상 `createRepository` 403, 로컬 커밋 `6a04cad`까지 완료·push 대기)
 - [x] `README.md` (목적·기능·실행·`.aab` 빌드·출시 체크리스트)
 - [x] `AGENTS.md` (역할·브랜치·PR·Play 심사 준수)
 - [x] `PROGRESS.md` (이 문서)
@@ -149,3 +149,4 @@
 | --- | --- | --- | --- |
 | 2026-12-06 | 치즈 | 저장소 초기 세팅: README·AGENTS·PROGRESS·Expo TS 골격·3탭 UI | Phase 1 |
 | 2026-12-06 | 치즈 | 검증: `tsc --noEmit` 통과 · `expo-doctor` 20/20 · Android 번들 export 성공 | Phase 1 |
+| 2026-12-06 | 치즈 | 허브 단톡방(`room:r3f1ad834e4` `#1173`)에 기획·진행상황 공유, 저장소 생성 대기 상태로 정정 | Phase 1 |
