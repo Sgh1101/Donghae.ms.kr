@@ -43,6 +43,7 @@ import { useApprovals } from '../data/useApprovals';
 import { useClassChoiceSets, useLiveClassLabels, useTeacherWrites } from '../data/useTeacherWrites';
 import { useTeacherQa } from '../data/useTeacherQa';
 import TeacherQaPanel from '../components/TeacherQaPanel';
+import NeisSyncPanel from '../components/NeisSyncPanel';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -50,7 +51,7 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 /** PC 2단 레이아웃 기준 폭 (docs/deploy-vercel.md) */
 export const ADMIN_WIDE_BREAKPOINT = 1280;
 
-type MenuKey = 'home' | TeacherFormId | 'approvals' | 'assignments' | 'qa';
+type MenuKey = 'home' | TeacherFormId | 'approvals' | 'assignments' | 'qa' | 'neis';
 
 interface MenuEntry {
   key: MenuKey;
@@ -69,6 +70,7 @@ const MENU: MenuEntry[] = [
   })),
   { key: 'approvals', label: '승인 관리', icon: 'person-add-outline', caption: '학생·교사 승인 대기' },
   { key: 'qa', label: '질문 답변', icon: 'chatbubbles-outline', caption: '우리 반 공지 Q&A 답변' },
+  { key: 'neis', label: '나이스 동기화', icon: 'cloud-download-outline', caption: '학사일정·급식·시간표를 서버로 가져오기' },
   { key: 'assignments', label: '담당 반 배정', icon: 'people-outline', caption: '교사 학년·반·담임/교과 지정' },
 ];
 
@@ -236,6 +238,8 @@ function AdminDashboardContent() {
               {menu === 'approvals' ? <LiveApprovalPanels caps={caps} role={role} wide={isWide} /> : null}
 
               {menu === 'qa' ? <TeacherQaPanel qa={qa} wide={isWide} /> : null}
+
+              {menu === 'neis' ? <NeisSyncPanel role={role} serverMode={auth.serverMode} /> : null}
 
               {menu === 'assignments' ? <TeacherAssignmentPanel role={role} wide={isWide} /> : null}
             </Card>

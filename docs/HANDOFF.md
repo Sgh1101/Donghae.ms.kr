@@ -49,7 +49,7 @@
 
 ## 3. DB 구조 — 마이그레이션 `0001`~`0016`
 
-적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 적용되어 있다는 치즈 기록**이 있습니다(2026-12-06 23:0x KST). 그록은 그 적용을 다시 조회하지 않았습니다. **`0013`은 PR #43으로 `main`에 있지만 실DB에 적용하지 않았습니다.** 트리거 보강은 실DB 미적용 상태라 같은 파일에서 했습니다. 다른 서버에 이미 옛 `0013`을 적용한 경우에만 `guard_notice_question_update`를 다시 만들고 `revoke ... from authenticated`를 실행합니다. **`0014`·`0015`·`0016`도 저장소에만 있고 실DB에는 적용하지 않았습니다.** 적용 순서는 [`docs/LAUNCH.md`](./LAUNCH.md).
+적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 적용되어 있다는 치즈 기록**이 있습니다(2026-12-06 23:0x KST). 그록은 그 적용을 다시 조회하지 않았습니다. **`0013`은 PR #43으로 `main`에 있지만 실DB에 적용하지 않았습니다.** 트리거 보강은 실DB 미적용 상태라 같은 파일에서 했습니다. 다른 서버에 이미 옛 `0013`을 적용한 경우에만 `guard_notice_question_update`를 다시 만들고 `revoke ... from authenticated`를 실행합니다. **`0014`·`0015`·`0016`·`0017`도 저장소에만 있고 실DB에는 적용하지 않았습니다.** 적용 순서는 [`docs/LAUNCH.md`](./LAUNCH.md).
 
 | 파일 | 내용 | 핵심 |
 | --- | --- | --- |
@@ -69,6 +69,7 @@
 | `0014_chat_visibility_and_audience.sql` | 개인톡·단톡방·학년 열람 (실DB 미적용) | 개인톡 UPDATE는 `read_at`만, 단톡방은 `name`·`is_active`만. 학교 공지·가정통신문은 내 학년·자녀 학년. 반 글과 방 글은 둘 중 하나만. 방 숨김·신고. 1:1은 같은 반·담임만 |
 | `0015_parent_approval_and_submission_guard.sql` | 학부모 승인·제출물 잠금 (실DB 미적용) | `approve_parent_link`와 프로필 트리거의 학부모 가지. 제출물 UPDATE는 `status`·`note`·`submitted_at`만 |
 | `0016_school_attachments.sql` | 첨부 버킷 (실DB 미적용) | 비공개 `school-attachments`, 20MB, PDF·HWP·HWPX. 첫 폴더는 내 학교 |
+| `0017_neis_sync.sql` | NEIS 동기화 표 (실DB 미적용) | `neis_meals`·`neis_timetable_slots`·`neis_sync_state`는 승인된 같은 학교만 읽기. 쓰기는 Edge Function만. 학사일정은 `school_events.source=neis`만 갈아끼우고 수동 일정은 남긴다 |
 
 **규칙**
 - **새 테이블을 만드는 마이그레이션은 GRANT도 함께 넣는다.** 0001이 테이블 이름을 하나씩 적어 권한을 준 탓에, 0006~0008 테이블은 RLS 정책이 있어도 `42501 permission denied`가 났고 0009에서 고쳤다.
@@ -149,10 +150,10 @@
    - 학부모 학년 비교는 `0014`, 승인·자녀 연결은 `0015`에 있다. 둘 다 실DB 미적용이라 적용 전에는 학년 대상 통신문이 학부모에게 안 보이고, 계정은 pending에 남는다.
 2. **첨부 파일** — `0016`과 앱 업로드·120초 서명 주소까지 저장소에 있다. 실DB 미적용. 경로가 없는 샘플은 안내만 보여 준다. HWP는 기기 앱에서 연다.
 3. **공지 Q&A 서버 저장** — `0013_notice_questions.sql`이 `main`에 있고(PR #43) 실DB 적용 전이다. 앱은 승인된 소속 반이면 서버만 읽고, 표가 없으면 빈 목록이다. 교사·관리자 답변 화면은 붙었다(`TeacherQaPanel`). 남은 것: Realtime 구독·포커스 재조회, `.limit(100)` 페이지네이션, 신고 중복 문구.
-4. **EAS** — `eas build:configure` → `extra.eas.projectId` → 12명×14일 클로즈드 테스트.
+4. **EAS** — 설정은 `eas.json`과 `node scripts/verify-eas-config.mjs`까지다. `projectId`는 아직 없다. `eas login`·`build:configure`·빌드는 사람이 한다. 클로즈드 테스트는 그 다음이다.
 5. **Confirm email 결정** — 켜져 있으면 학번 내부 이메일(`@donghaeon.local`)로 로그인할 수 없다. 실제 이메일을 받거나 Auth에서 끈다.
 6. **개인정보 문구 확정** — 학교 확인 후 `/privacy`·스토어 등록.
-7. **NEIS 인증키** — 넣으면 정규 시간표·급식이 실시간으로 바뀐다(없으면 샘플).
+7. **NEIS** — `0017`과 `supabase/functions/neis-sync`가 저장소에 있다. 키는 서버 비밀에만 둔다. 적용·배포 전에는 급식 스냅샷과 빈 시간표다. 키 신청은 하지 않았다.
 
 ---
 

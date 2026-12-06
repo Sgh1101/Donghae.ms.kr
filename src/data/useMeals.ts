@@ -1,15 +1,17 @@
 /**
  * 급식 데이터 훅 — 화면은 `meals` · `source` · `loading`만 알면 된다.
  *
- * - NEIS 인증키가 있으면 `neisAdapter.meals()`가 실시간 식단을 준다.
- * - 키가 없거나 호출이 실패하면 `meals.ts`의 학교 홈페이지 스냅샷으로 내려간다 (`source: 'snapshot'`).
+ * - 서버에 동기화된 급식(`0017`)이 그 기간을 덮으면 그 값을 쓴다.
+ * - 표가 없거나 그 기간을 아직 가져오지 않았으면 학교 홈페이지 스냅샷으로 내려간다.
  * - 같은 기간을 여러 화면(우리 학교 홈 · 급식 탭)이 동시에 열어도 호출은 한 번만 하도록
  *   기간별로 결과를 기억한다. (`refresh()`는 기억을 건너뛰고 다시 부른다)
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { isSupabaseConfigured } from '../lib/supabase';
 import { createNeisAdapter } from './neisAdapter';
+import { fetchSyncedMeals } from './supabaseRepo';
 import type { Meal } from '../types';
 
 export type MealSource = 'neis' | 'snapshot';
@@ -48,15 +50,28 @@ export function useMeals(fromIso: string, toIso: string): MealsValue {
 
     let alive = true;
     setLoading(true);
-    adapter
-      .meals(fromIso, toIso)
+    const load = async () => {
+      if (isSupabaseConfigured) {
+        try {
+          const synced = await fetchSyncedMeals(fromIso, toIso);
+          if (synced.synced) {
+            return { meals: synced.meals, source: 'neis' as const, reason: undefined };
+          }
+        } catch {
+          // 표가 없거나 권한이 아니면 아래 스냅샷으로 내려간다.
+        }
+      }
+      const result = await adapter.meals(fromIso, toIso);
+      return {
+        meals: result.data,
+        source: result.source === 'neis' ? ('neis' as const) : ('snapshot' as const),
+        reason: result.reason,
+      };
+    };
+    load()
       .then((result) => {
         if (!alive) return;
-        const value: CachedMeals = {
-          meals: result.data,
-          source: result.source === 'neis' ? 'neis' : 'snapshot',
-          reason: result.reason,
-        };
+        const value: CachedMeals = result;
         cache.set(key, value);
         setState(value);
         setLoading(false);

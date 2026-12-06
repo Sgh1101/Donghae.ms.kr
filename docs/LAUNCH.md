@@ -2,7 +2,7 @@
 
 코드는 여기까지입니다. 아래는 **사람만** 하는 일입니다. 이 문서를 저장소에 둔다고 해서 신청·제출·실DB 적용이 된 것은 아닙니다.
 
-상태: `0013`~`0016`은 저장소만. 실DB `cvkugxeetvllepddvlqi`에는 치즈 기록상 `0001`~`0012`와 `seed_donghae.sql`까지입니다. 그 적용을 이 브랜치에서 다시 조회하지는 않았습니다. 새 작업은 `닫힘`이 아닙니다.
+상태: `0013`~`0017`은 저장소만. 실DB `cvkugxeetvllepddvlqi`에는 치즈 기록상 `0001`~`0012`와 `seed_donghae.sql`까지입니다. 그 적용을 이 브랜치에서 다시 조회하지는 않았습니다. 새 작업은 `닫힘`이 아닙니다.
 
 푸시 알림(`expo-notifications`, 07:30 급식, D-1 마감)은 FCM과 EAS `projectId`가 있어야 합니다. 지금은 넣지 않았습니다. 신고는 교사 승인 화면의 목록으로 봅니다.
 
@@ -17,8 +17,9 @@
 3. `0014_chat_visibility_and_audience.sql`
 4. `0015_parent_approval_and_submission_guard.sql`
 5. `0016_school_attachments.sql`
+6. `0017_neis_sync.sql`
 
-`0014`는 `0013` 없이도 적용됩니다. `0015`·`0016`도 서로 독립입니다. 번호 순으로 적용하면 됩니다.
+`0014`는 `0013` 없이도 적용됩니다. `0015`·`0016`·`0017`도 서로 독립입니다. 번호 순으로 적용하면 됩니다.
 
 적용 뒤 앱에서 확인할 것:
 
@@ -38,7 +39,7 @@ Supabase Auth의 Confirm email이 켜져 있으면 `@donghaeon.local` 같은 학
 
 ## 4. NEIS 키 — 신청 문안 (보내지 않음)
 
-나이스 교육정보 개방 포털에 아래를 붙여 넣을 수 있습니다. **아직 제출하지 않았습니다.** 키는 공개 앱 번들(`EXPO_PUBLIC_*`)에만 두지 않습니다. 받더라도 Vercel 서버 프록시를 둔 뒤에 앱이 호출하게 합니다.
+나이스 교육정보 개방 포털에 아래를 붙여 넣을 수 있습니다. **아직 제출하지 않았습니다.** 키는 공개 앱 번들에 두지 않습니다. 받은 뒤에는 Supabase 함수 비밀 `NEIS_API_KEY`에만 넣고, 학교 코드가 비어 있으면 `NEIS_SCHOOL_CODE`도 거기 넣습니다. 그 다음 `0017`을 적용하고 `supabase functions deploy neis-sync`를 합니다. 예약 호출은 서비스 롤 JWT와 `NEIS_SYNC_SECRET`(16자 이상) 헤더를 함께 씁니다. 이 세션에서는 배포하지 않았습니다.
 
 ```
 서비스명: 동해온 (Donghae On)
@@ -60,7 +61,7 @@ Supabase Auth의 Confirm email이 켜져 있으면 `@donghaeon.local` 같은 학
 
 ## 6. EAS — 로그인하지 않음
 
-`eas.json`의 `production`은 AAB, `preview`는 APK입니다. `extra.eas.projectId`는 아직 없습니다.
+`eas.json`의 `production`은 AAB, `preview`는 APK입니다. `requireCommit`은 켜져 있습니다. `extra.eas.projectId`는 아직 없습니다. 설정만 보려면 `node scripts/verify-eas-config.mjs`입니다. 이 스크립트는 빌드하지 않습니다.
 
 사람이 한 번만:
 
@@ -69,7 +70,7 @@ npx eas-cli login
 npx eas-cli build:configure
 ```
 
-그 다음 `npx eas-cli build --platform android --profile production`. 이 세션에서는 실행하지 않았습니다.
+그 다음 `npx eas-cli build --platform android --profile preview`(APK) 또는 `--profile production`(AAB). 이 세션에서는 로그인과 빌드를 실행하지 않았습니다.
 
 ## 7. Vercel
 

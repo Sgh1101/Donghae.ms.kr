@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { PERIOD_TIMES, gradeFromClassLabel } from '../data/bellSchedule';
-import { createNeisAdapter } from '../data/neisAdapter';
 import { sampleDayPeriodOverrides, sampleTimetable, sampleTimetableOverrides } from '../data/sample';
 import {
   deleteTimetableOverride,
+  fetchSyncedTimetable,
   fetchTimetableOverrides,
   insertTimetableOverride,
   subscribeToTimetableOverrides,
@@ -24,7 +24,7 @@ import { useAuth } from './AuthProvider';
  * 시간표 상태 저장소
  *
  * - 로그인 전(미리보기): 샘플 2학년 1반 시간표와 샘플 변경을 보여 준다.
- * - 로그인 후: 내 학년·반만 조회한다. NEIS가 실제 과목을 돌려주기 전에는 빈 시간표다.
+ * - 로그인 후: 내 학년·반의 서버 동기화 시간표만 채운다. 동기화 전에는 빈 시간표다.
  *   샘플 과목표와 샘플 교시 수(시험일 `verified`)는 붙이지 않는다.
  * - 관리자 변경(`timetable_overrides`)은 로그인한 반만 읽고 쓴다.
  */
@@ -108,45 +108,27 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
   }, [useSample, serverShell]);
 
   /**
-   * NEIS 인증키가 있으면 이번 주 정규 시간표를 받아 온다.
-   * 로그인 상태에서는 내 학년·반만 요청하고, 모의 응답(샘플 2학년 1반)은 버린다.
+   * 로그인 상태에서는 서버에 동기화된 내 학년·반 시간표만 채운다.
+   * 표가 없으면 빈 시간표다. 샘플 2학년 1반은 미리보기에서만 쓴다.
+   * 공개 번들 키로 NEIS를 직접 부르지 않는다.
    */
   useEffect(() => {
-    const adapter = createNeisAdapter();
-    if (!adapter.configured) return undefined;
-    if (auth.serverMode && !auth.classRow) return undefined;
-
-    const grade = auth.serverMode ? auth.classRow?.grade : 2;
-    const classNo = auth.serverMode ? auth.classRow?.class_no : 1;
+    if (!auth.serverMode || !auth.classRow) return undefined;
+    const grade = auth.classRow.grade;
+    const classNo = auth.classRow.class_no;
     if (grade == null || classNo == null) return undefined;
-
-    const classLabel = auth.serverMode
-      ? (auth.classLabel ?? `${grade}학년 ${classNo}반`)
-      : sampleTimetable.classLabel;
+    const classLabel = auth.classLabel ?? `${grade}학년 ${classNo}반`;
     const schoolName = auth.school?.name ?? sampleTimetable.schoolName;
-
     let cancelled = false;
-    const monday = schoolWeekStart(new Date());
-    adapter
-      .classTimetable({
-        grade,
-        classNm: String(classNo),
-        classLabel,
-        semesterLabel: sampleTimetable.semesterLabel,
-        schoolName,
-        fromDate: toISODate(monday),
-        toDate: toISODate(addDays(monday, 4)),
-      })
-      .then((result) => {
+
+    void fetchSyncedTimetable(grade, classNo)
+      .then((synced) => {
         if (cancelled) return;
-        if (result.source === 'neis' && result.data.slots.length > 0) {
-          setTimetable(result.data);
-          return;
-        }
-        if (auth.serverMode) setTimetable(emptyTimetable(classLabel, schoolName));
+        const shell = emptyTimetable(classLabel, schoolName);
+        setTimetable(synced.synced ? { ...shell, slots: synced.slots } : shell);
       })
       .catch(() => {
-        if (!cancelled && auth.serverMode) setTimetable(emptyTimetable(classLabel, schoolName));
+        if (!cancelled) setTimetable(emptyTimetable(classLabel, schoolName));
       });
 
     return () => {
