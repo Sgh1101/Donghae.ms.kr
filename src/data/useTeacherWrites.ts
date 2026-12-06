@@ -19,6 +19,7 @@ import {
   type ClassRow,
 } from './supabaseRepo';
 import type { TeacherFormId } from './teacher';
+import { normalizeSourceUrl } from './newsletterSource';
 import { describeSupabaseError } from '../lib/supabase';
 import { useAuth } from '../state/AuthProvider';
 
@@ -86,6 +87,10 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
       if (!profile?.school_id) throw new Error('학교 소속 정보가 없어 등록할 수 없어요.');
       if (!auth.userId) throw new Error('로그인 정보가 없어요.');
 
+      // 주소 형식 오류는 서버 오류로 감싸지 않고 그대로 폼에 보여 준다.
+      const newsletterSourceUrl =
+        formId === 'newsletter' ? normalizeSourceUrl(values.sourceUrl) : null;
+
       try {
         switch (formId) {
           case 'notice': {
@@ -114,6 +119,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               targetGrade,
               title: values.title,
               body,
+              sourceUrl: newsletterSourceUrl,
               authorId: auth.userId,
             });
             return;

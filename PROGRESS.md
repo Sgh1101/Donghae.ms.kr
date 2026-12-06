@@ -1,7 +1,7 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(담당 반 배정 UI·TV 보드 실서버 연동·가정통신문 목록/상세·제출물 `submissions` 실연동)**
+> 마지막 갱신: **2026-12-06 · 치즈(담당 반 배정 UI·TV 보드 실서버 연동·가정통신문 목록/상세·제출물 `submissions` 실연동·가정통신문 인쇄/공식 원문 링크)**
 
 **현재 단계: Phase 3-B — Supabase 클라이언트 실연결 + 교사 담당 반 배정·TV 보드 실데이터·가정통신문/제출물 화면까지 완료.**
 **다음 단계: Supabase SQL Editor에서 `0002`·`0003`·`seed_donghae.sql` 적용 → Confirm email 설정 결정 → Vercel 재배포 후 실기기/웹 스모크 테스트(학생 가입→담임 승인→교사 반 배정→보드·가정통신문·제출물 확인), NEIS 인증키 발급(보드 정규 시간표)**
@@ -194,6 +194,7 @@
 - [x] **제출물 체크리스트 실연동**: 우리 반 수행평가·과제를 `submissions`와 연결(학생별 upsert, 낙관적 반영·실패 시 되돌림). 교사 제출 현황 표는 후속
 - [ ] 제출물 사진 업로드 (카메라/갤러리) + 교사용 제출 현황
 - [x] **가정통신문 조회 화면**: `우리 학교` 홈 섹션(최근 3건) → `/newsletters` 목록(대상 학년·NEW·첨부 수) → `/newsletters/:id` 상세(본문 문단·첨부 목록). 서버 `newsletters` RLS가 학년 대상을 거르고, 미리보기는 더미 3건
+- [x] **가정통신문 인쇄 · 공식 원문 링크**: 교사 등록 폼 **"공식 홈 원문·인쇄 링크 (선택)"** 칸(`http://`·`https://`만, 스킴을 빼면 `https://` 보정) → 학생·학부모 상세 화면 상단 **`🖨️ 인쇄하기 / 공식 원문 다운로드`** 버튼(`Linking.openURL` — 앱은 기기 브라우저, 웹은 새 탭)으로 학교 공식 홈페이지 원문으로 이동. 저장은 `newsletters.source_url`(`0004_newsletter_source_url.sql` — CHECK로 http/https 강제, 기존 jsonb 값 이전 구문 포함)이며 **0004 미적용 서버에서는 자동으로 `attachments` jsonb `{kind:'source_link'}`에 저장·읽기**(`src/data/newsletterSource.ts`). 샘플 `nl-1`에 동해중 홈페이지 가정통신문 게시판 주소를 넣어 미리보기에서 버튼 확인 가능
 - [ ] 공지 Q&A의 서버 저장 — 스키마에 Q&A 테이블이 없어 현재 기기 메모리 상태(질문은 후속 마이그레이션 필요)
 - [ ] (선택) 방과후 시간표·안내, 학급 설문·투표 개설 및 집계
 
@@ -276,6 +277,7 @@
 - **공지 Q&A**는 스키마에 테이블이 없어 여전히 기기 메모리 상태입니다. 반 톡은 서버 저장·실시간·신고·차단이 동작합니다.
 - **제출 체크리스트**는 서버 모드에서 `submissions`에 저장됩니다(학생 본인 행만). 서버에 등록된 수행평가·과제가 없으면 빈 상태로 보이고, 미리보기에서는 샘플 4건을 기기 메모리에서만 토글합니다.
 - **가정통신문**은 교사 저장분을 학생 앱 `우리 학교` → `/newsletters` → 상세에서 읽습니다. 첨부파일 실제 미리보기는 아직 없고 파일 정보만 보여 줍니다.
+- **가정통신문 공식 원문 링크**는 `newsletters.source_url`(0004)에 저장합니다. **0004를 아직 적용하지 않은 Supabase 프로젝트에서도 기능이 죽지 않도록**, 컬럼이 없으면 생성할 때 `attachments` jsonb의 `{kind:'source_link', label, url}` 한 칸에 대신 넣고 읽을 때 `source_url` → `attachments` 순서로 봅니다. 그 상태에는 서버 SQL로 주소를 직접 고치기 어렵고(앱을 거쳐야 함) 0004 적용 후 새 글부터 정식 컬럼에 들어갑니다 — 0004의 마지막 구문이 기존 jsonb 값을 컬럼으로 옮겨 줍니다.
 - **담당 반 배정은 `/admin`·`/teacher`(승인 탭)에서 교장·교감이 합니다.** `memberships` insert/update/delete 정책이 학교 관리자만 허용하므로 담임·교과에게는 조회만 보입니다. 담임 배정은 `classes.homeroom_teacher_id`·`profiles.role`을 함께 고치는데, 이 보조 쓰기가 RLS로 막히면 배정 자체는 남고 직급만 그대로일 수 있습니다(오류를 화면에 표시).
 - **시간표 관리자 권한 화면의 선생님 목록**은 RLS상 학교 전체 프로필을 볼 수 있는 교장·교감에게만 완전히 보입니다. 담임·교과는 공유 반 선생님만 보입니다.
 - **시간표 변경은 반 단위**이며, 학생 앱 `TimetableProvider`는 로그인한 학생의 담당 반에 저장합니다. 교사가 다른 반 시간표를 바꾸는 것은 교사용 ‘시간표 변경’ 폼이 담당 반 기준으로 처리합니다.
@@ -332,3 +334,4 @@
 | 2026-12-06 | 치즈 | **Supabase 실제 Auth·DB·Realtime 연동**(`feat/supabase-auth-db-realtime`): `@supabase/supabase-js`·AsyncStorage·URL polyfill, `src/lib/supabase.ts`(설정 감지·세션 저장·학번 이메일·오류 한국어화), `AuthProvider`(세션·프로필·멤버십·직급·승인·담당 반), 학생 가입/로그인/비번 변경 실동작, 교사 게이트·자가 가입, `ContentProvider`(공지·교장 말씀·수행평가·시험범위), `TimetableProvider` 서버 저장, 반 톡 메시지/신고/차단/숨김 + Realtime(messages·notices·assessments·timetable_overrides), 교사 폼 6종 실제 저장, 승인 관리·시간표 관리자 위임 실동작, `0003_auth_bootstrap_and_approvals.sql`(가입·승인 RPC·반 친구 프로필·트리거 예외) + `seed_donghae.sql`. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export 통과 | Phase 3-B |
 | 2026-12-06 | 치즈 | **클로드 안내 문서 세팅**(`docs/claude-feedback-guide`): `docs/FEEDBACK.md`(외부 피드백·조언 기록 — 반영 대기 / 반영 완료 / 보류 3구역 + 작성 규칙) · `CLAUDE.md`(AGENTS.md 연결) · `AGENTS.md`에 피드백 문서 1줄 안내 | Phase 1 |
 | 2026-12-06 | 치즈 | **담당 반 배정·TV 보드 실데이터·가정통신문·제출물**(`feat/membership-board-newsletters`): `/admin` 메뉴·`/teacher` 승인 탭 **담당 반 배정** 패널(`memberships` insert/역할 변경/해제, 담임 중복 방지, `classes.homeroom_teacher_id`·`profiles.role` 동기화), TV 보드 `useBoardData`(classes·profiles·timetable_overrides + Realtime, NEIS 키 없으면 변경만·안내, 로그인 전 미리보기), 학생 `가정통신문` 섹션·`/newsletters` 목록·`/newsletters/:id` 상세, `submissions` 제출 체크 upsert. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · 헤드리스 Chrome 스크린샷(1440×900 보드·대시보드, 390×844 가정통신문·체크리스트) | Phase 3-B |
+| 2026-12-06 | 치즈 | **가정통신문 인쇄·공식 원문 링크**(`feat/newsletter-source-print-link`): 교사 등록 폼 "공식 홈 원문·인쇄 링크 (선택)"(선택 칸·URL 키보드·http/https 검사), 상세 화면 `🖨️ 인쇄하기 / 공식 원문 다운로드` 버튼(`Linking.openURL`), `newsletters.source_url` 마이그레이션 `0004`(CHECK로 http/https 강제, 기존 jsonb 값 이전) + 0004 미적용 시 `attachments` `{kind:'source_link'}` 폴백, 샘플 `nl-1`에 동해중 게시판 주소. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · pglast 5문장 구문 검증 · 스크린샷(390×844 상세, 1440×1200 교사 폼) | Phase 3-B |

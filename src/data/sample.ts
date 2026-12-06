@@ -143,6 +143,8 @@ export const newsletters: Newsletter[] = [
     targetGrade: null,
     date: '2026-12-05',
     isNew: true,
+    // 동해중학교 홈페이지 가정통신문 게시판 (실제 공개 주소) — 상세 화면에 인쇄·원문 버튼이 뜬다
+    sourceUrl: 'https://school.busanedu.net/psdonghae-m/na/ntt/selectNttList.do?bbsId=1031740&mi=671044',
   },
   {
     id: 'nl-2',
@@ -153,6 +155,7 @@ export const newsletters: Newsletter[] = [
     attachments: [{ id: 'att-nl-2-1', name: '방학_생활안전_안내.hwp', format: 'HWP', sizeLabel: '74 KB' }],
     targetGrade: null,
     date: '2026-12-02',
+    sourceUrl: null,
   },
   {
     id: 'nl-3',
@@ -163,6 +166,7 @@ export const newsletters: Newsletter[] = [
     attachments: [],
     targetGrade: 3,
     date: '2026-11-30',
+    sourceUrl: null,
   },
 ];
 

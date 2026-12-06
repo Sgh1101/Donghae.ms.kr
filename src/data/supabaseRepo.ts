@@ -8,6 +8,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { requireSupabase, supabase, type StudentNumber } from '../lib/supabase';
+import { normalizeSourceUrl, readSourceLinkUrl, safeSourceUrl, sourceLinkPayload } from './newsletterSource';
 import { clearPendingRegistration, loadPendingRegistration } from './pendingRegistration';
 import type {
   AcademicEvent,
@@ -847,16 +848,32 @@ export async function createNewsletter(input: {
   targetGrade: number | null;
   title: string;
   body: string;
+  /** 공식 홈 원문·인쇄 주소 (선택). http/https만 — 형식이 틀리면 Error */
+  sourceUrl?: string | null;
   authorId: string;
 }): Promise<void> {
   const client = requireSupabase();
-  const { error } = await client.from('newsletters').insert({
+  const sourceUrl = normalizeSourceUrl(input.sourceUrl);
+  const base = {
     school_id: input.schoolId,
     target_grade: input.targetGrade,
     title: input.title,
     body: input.body,
     published_at: new Date().toISOString(),
     author_id: input.authorId,
+  };
+
+  if (sourceUrl) {
+    // 0004(정식 컬럼)가 적용된 서버
+    const { error } = await client.from('newsletters').insert({ ...base, source_url: sourceUrl });
+    if (!error) return;
+    if (!isUnknownColumnError(error, 'source_url')) throw error;
+    // 0004 이전 서버 — attachments jsonb 한 칸에 넣어도 읽을 때 같은 주소가 나온다.
+  }
+
+  const { error } = await client.from('newsletters').insert({
+    ...base,
+    attachments: sourceUrl ? [sourceLinkPayload(sourceUrl)] : [],
   });
   if (error) throw error;
 }
@@ -1002,18 +1019,41 @@ interface NewsletterRow {
   title: string;
   body: string;
   attachments: unknown;
+  /** 0004 마이그레이션 적용 전에는 이 키가 내려오지 않는다 */
+  source_url?: string | null;
   published_at: string | null;
   created_at: string;
 }
 
+/** 0004 미적용 서버에서 `source_url`을 고르면 나는 '없는 컬럼' 오류인지 */
+function isUnknownColumnError(
+  error: { code?: string; message?: string; details?: string | null } | null,
+  column: string,
+): boolean {
+  if (!error) return false;
+  // 42703: undefined_column (PostgreSQL), PGRST204: schema cache에 없는 컬럼 (PostgREST)
+  if (error.code === '42703') return true;
+  const text = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
+  return text.includes(column.toLowerCase()) && (text.includes('column') || text.includes('schema cache'));
+}
+
+const NEWSLETTER_COLUMNS = 'id, target_grade, title, body, attachments, published_at, created_at';
+
 export async function fetchNewsletters(limit = 30): Promise<Newsletter[]> {
   const client = requireSupabase();
-  const { data, error } = await client
-    .from('newsletters')
-    .select('id, target_grade, title, body, attachments, published_at, created_at')
-    .order('published_at', { ascending: false, nullsFirst: false })
-    .order('created_at', { ascending: false })
-    .limit(limit);
+  const query = (columns: string) =>
+    client
+      .from('newsletters')
+      .select(columns)
+      .order('published_at', { ascending: false, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .limit(limit);
+
+  let { data, error } = await query(`${NEWSLETTER_COLUMNS}, source_url`);
+  if (error && isUnknownColumnError(error, 'source_url')) {
+    // 0004 이전 서버 — 컬럼 없이 읽고, 주소는 attachments jsonb에서 꺼낸다.
+    ({ data, error } = await query(NEWSLETTER_COLUMNS));
+  }
   if (error) throw error;
   return ((data as NewsletterRow[] | null) ?? []).map((row) => {
     const body = row.body ?? '';
@@ -1027,6 +1067,7 @@ export async function fetchNewsletters(limit = 30): Promise<Newsletter[]> {
       targetGrade: row.target_grade,
       date: isoDate(publishedAt),
       isNew: Date.now() - new Date(publishedAt).getTime() < 3 * 86_400_000,
+      sourceUrl: safeSourceUrl(row.source_url) ?? readSourceLinkUrl(row.attachments),
     };
   });
 }

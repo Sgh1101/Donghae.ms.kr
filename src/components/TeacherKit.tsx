@@ -391,7 +391,9 @@ export function FormPreview({
   };
 
   const previewSave = async () => {
-    const missing = def.fields.filter((field) => !(values[field.key] ?? '').trim());
+    const missing = def.fields.filter(
+      (field) => !field.optional && !(values[field.key] ?? '').trim(),
+    );
     if (missing.length > 0) {
       setMessage(`입력하지 않은 항목이 있어요: ${missing.map((field) => field.label).join(', ')}`);
       return;
@@ -523,6 +525,9 @@ function FieldPreview({
           placeholder={field.placeholder}
           placeholderTextColor={c.secondaryText}
           accessibilityLabel={field.label}
+          keyboardType={field.keyboardType ?? 'default'}
+          autoCapitalize={field.keyboardType === 'url' ? 'none' : 'sentences'}
+          autoCorrect={field.keyboardType !== 'url'}
           multiline={field.kind === 'multiline'}
           textAlignVertical={field.kind === 'multiline' ? 'top' : 'center'}
           style={[s.input, field.kind === 'multiline' && s.inputMultiline]}

@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
@@ -8,10 +8,27 @@ import Pill from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { useContent } from '../state/ContentProvider';
+import { sourceUrlHost } from '../data/newsletterSource';
 import type { RootStackParamList } from '../navigation/types';
 import { iconSize, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NewsletterDetail'>;
+
+/**
+ * 학교 공식 홈페이지 원문·인쇄 창을 연다.
+ *
+ * 웹에서는 `Linking.openURL`이 새 탭(`window.open`)으로 열리고,
+ * 앱에서는 기기 브라우저로 넘어간다. 실패하면 주소를 그대로 보여 줘 복사할 수 있게 한다.
+ */
+async function openSourceUrl(url: string) {
+  try {
+    await Linking.openURL(url);
+  } catch {
+    Alert.alert('공식 홈페이지를 열 수 없어요', `주소를 복사해 브라우저에 붙여 넣어 주세요.\n${url}`, [
+      { text: '확인' },
+    ]);
+  }
+}
 
 /**
  * 가정통신문 상세 — 제목·대상 학년·본문 문단·첨부 목록
@@ -56,6 +73,8 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
   }
 
   const paragraphs = newsletter.body.split('\n\n').filter((paragraph) => paragraph.trim().length > 0);
+  /** 학교가 넣은 공식 홈 원문·인쇄 링크 (없으면 null) */
+  const sourceUrl = newsletter.sourceUrl;
 
   return (
     <Screen
@@ -86,6 +105,28 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
         <Text style={s.title}>{newsletter.title}</Text>
         {newsletter.summary ? <Text style={s.summary}>{newsletter.summary}</Text> : null}
       </Card>
+
+      {/* 공식 홈 원문·인쇄 다운로드 — 학교가 링크를 넣은 가정통신문에만 뜬다 */}
+      {sourceUrl ? (
+        <Pressable
+          onPress={() => void openSourceUrl(sourceUrl)}
+          accessibilityRole="link"
+          accessibilityLabel={`인쇄하기, 공식 원문 다운로드 — ${sourceUrlHost(sourceUrl)}`}
+          accessibilityHint="학교 공식 홈페이지의 가정통신문 원문으로 이동해요"
+          style={({ pressed }) => [s.printButton, pressed && s.pressed]}
+        >
+          <View style={s.printLeading}>
+            <Ionicons name="print-outline" size={iconSize.body} color={c.blueOnSoft} />
+          </View>
+          <View style={s.printText}>
+            <Text style={s.printTitle}>🖨️ 인쇄하기 / 공식 원문 다운로드</Text>
+            <Text style={s.printHost} numberOfLines={1}>
+              {sourceUrlHost(sourceUrl)} · 학교 공식 홈페이지
+            </Text>
+          </View>
+          <Ionicons name="open-outline" size={iconSize.footnote} color={c.blueOnSoft} />
+        </Pressable>
+      ) : null}
 
       <SectionHeader title="안내 내용" />
       <Card>
@@ -180,6 +221,29 @@ function createStyles(c: Palette) {
     summary: { ...typography.subhead, color: c.secondaryText, marginTop: spacing.sm, lineHeight: 22 },
     body: { gap: spacing.md },
     paragraph: { ...typography.body, color: c.text, lineHeight: 24 },
+    printButton: {
+      minHeight: touch.min + spacing.sm,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.blue,
+      backgroundColor: c.blueSoft,
+    },
+    printLeading: {
+      width: touch.min - spacing.sm,
+      height: touch.min - spacing.sm,
+      alignItems: 'center',
+      justifyContent: 'center',
+      borderRadius: radius.pill,
+      backgroundColor: c.card,
+    },
+    printText: { flex: 1, minWidth: 0, gap: 2 },
+    printTitle: { ...typography.subhead, fontWeight: '700', color: c.blueOnSoft },
+    printHost: { ...typography.caption, color: c.blueOnSoft },
     attachmentCard: { overflow: 'hidden' },
     attachmentRow: {
       minHeight: touch.min + spacing.md,

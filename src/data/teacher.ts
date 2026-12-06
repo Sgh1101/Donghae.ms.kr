@@ -200,6 +200,10 @@ export interface TeacherFormField {
   /** kind가 'choice'일 때 고르는 값 */
   choices?: string[];
   helper?: string;
+  /** 비워 두어도 등록되는 칸 (예: 가정통신문 공식 홈 원문 링크) */
+  optional?: boolean;
+  /** 키보드 종류 — 주소 칸은 'url'로 띄운다 */
+  keyboardType?: 'url';
 }
 
 export interface TeacherFormDef {
@@ -276,6 +280,16 @@ export const TEACHER_FORMS: TeacherFormDef[] = [
         kind: 'multiline',
       },
       { key: 'due', label: '회신 기한', placeholder: '예: 12월 12일 (금)', kind: 'text' },
+      {
+        key: 'sourceUrl',
+        label: '공식 홈 원문·인쇄 링크 (선택)',
+        placeholder: 'https://school.busanedu.net/psdonghae-m/...',
+        kind: 'text',
+        optional: true,
+        keyboardType: 'url',
+        helper:
+          '학교 홈페이지 가정통신문 글 주소를 넣으면 학생·학부모 화면에 🖨️ 인쇄하기 / 공식 원문 다운로드 버튼이 생겨요. http:// 또는 https:// 주소만 됩니다.',
+      },
     ],
   },
   {
