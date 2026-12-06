@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Card from '../components/Card';
 import GradeFilter from '../components/GradeFilter';
@@ -21,16 +22,17 @@ import {
 } from '../utils/audience';
 import { deadlineInfo } from '../utils/deadline';
 
-type Props = NativeStackScreenProps<RootStackParamList, 'Newsletters'>;
-
 /**
  * 가정통신문 목록 — 학생 앱 `우리 학교`에서 들어온다.
  *
  * - 서버 모드: 교사(교장·교감)가 등록한 `newsletters` 중 내 학년 대상 글 (RLS가 거른다)
  * - 미리보기: `sample.ts`의 더미 가정통신문
  * - 누르면 상세 화면(`/newsletters/:id`)으로 이동한다
+ *
+ * 학부모 화면에서는 같은 화면을 탭으로 쓴다 (`navigation.goBack`은 탭에서도 안전하게 동작).
  */
-export default function NewslettersScreen({ navigation }: Props) {
+export default function NewslettersScreen() {
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
   const auth = useAuth();
@@ -56,16 +58,18 @@ export default function NewslettersScreen({ navigation }: Props) {
           : '우리 학교 · 미리보기'
       }
       right={
-        <Pressable
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel="이전 화면으로 돌아가기"
-          hitSlop={touch.hitSlop}
-          style={({ pressed }) => [s.headerButton, pressed && s.pressed]}
-        >
-          <Ionicons name="chevron-back" size={iconSize.footnote} color={c.blue} />
-          <Text style={s.headerButtonText}>뒤로</Text>
-        </Pressable>
+        navigation.canGoBack() ? (
+          <Pressable
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel="이전 화면으로 돌아가기"
+            hitSlop={touch.hitSlop}
+            style={({ pressed }) => [s.headerButton, pressed && s.pressed]}
+          >
+            <Ionicons name="chevron-back" size={iconSize.footnote} color={c.blue} />
+            <Text style={s.headerButtonText}>뒤로</Text>
+          </Pressable>
+        ) : undefined
       }
     >
       {loading && newsletters.length === 0 ? (

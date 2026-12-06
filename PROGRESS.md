@@ -38,6 +38,13 @@
 | 저장 | Supabase Postgres + RLS(자기 반만) | 같은 DB, **직급 5종** 기반 RLS |
 | 직급 | `student` | `principal`(교장) · `vice_principal`(교감) · `homeroom_teacher`(담임) · `subject_teacher`(교과) |
 
+**학부모 계정 (`parent`)**
+
+- 학부모는 자녀 학년·반으로 가입하고 담임 선생님 승인을 받는다. (이메일 필수)
+- 학부모 화면은 **학교 공지 · 가정통신문(동의/제출) · 급식 · 시험 D-day** 5탭이고, 학급 단톡(반 톡)은 보이지 않는다.
+- 서버 연결 전에는 설정 → **보기 화면**에서 학생/학부모 화면을 바꿔 볼 수 있고, 고른 값은 기기에 남는다.
+- 서버 반영은 `0007`(학부모 역할·`register_parent`) 적용 후 켜지며, 미적용 서버에서는 가입 계정만 만들고 안내를 보여 준다.
+
 ### 직급별 권한 (`profiles.role` — RLS가 서버에서 강제)
 
 | 직급 | 학교 전체 | 담당 반 | 승인·관리 |
@@ -81,8 +88,7 @@
 
 | 에이전트 | 브랜치 | 내용 | 시작일 |
 | --- | --- | --- | --- |
-| 치즈 | `feat/today-changes-card` | '오늘 달라진 것' 요약 카드(@lawlow_korea_official 피드백) | 2026-12-06 |
-| 치즈 | `feat/home-parent-and-roles` (예정) | 학부모 뷰·가입 역할 선택·시험 D-day | 2026-12-06 |
+| 치즈 | `feat/home-parent-and-roles` | 학부모 뷰·가입 역할 선택·시험 D-day | 2026-12-06 |
 | 치즈 | `feat/chat-rooms-privacy` (예정) | 다중 단톡방·선생님 개인톡 근무시간·`/privacy`·탈퇴·14세 미만 동의 | 2026-12-06 |
 
 ---
@@ -358,3 +364,5 @@
 | 2026-12-06 | 치즈 | **P5 방학 과제·생활 체크리스트 + 개학 D-day**(`feat/vacation-checklist`): `/vacation`(개학 D-86·방학식 D-31, 내 체크 진행률, 과제 7·생활 6 체크리스트, 기기 저장·초기화 확인), `data/vacation.ts`·`data/useVacationChecklist.ts`(AsyncStorage `donghaeon.vacation.checklist.v1`), `우리 학교` 홈 방학 준비 카드, 학사일정 겨울방학식 1/6 정정. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · 390×844 스크린샷 | Phase 2 |
 | 2026-12-06 | 치즈 | **P6 가정통신문 학년 필터 + 동의서/제출 확인**(`feat/newsletter-consent-response`): `newsletters`에 target_grades·requires_response·response_kind·response_deadline + `newsletter_submissions` 테이블·RLS(본인 쓰기, 교장·교감·담임 읽기) `0006_newsletter_responses.sql`, `/newsletters` 학년 필터·동의 D-day/완료 배지·회신 기한, 상세 동의/제출 체크(기기 저장 + 서버 업서트 폴백), 샘플 동의 통신문 2건(1·2학년 금속탐지기, 3학년 고입 개인정보). `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · 390×844 스크린샷(목록·상세·체크 후) | Phase 2·3 |
 | 2026-12-06 | 치즈 | **P7 학교 생활 안내 허브**(`feat/school-life-guide`): `/guide`(대표 연락처 tel: 연결·부서별 문의·교내 공간·Wee Class 상담 절차·상벌점·봉사 시수), `data/schoolGuide.ts`(조사보고 2-5·2-7 + 학교교육계획 부록5), `우리 학교` 홈 진입 카드. 개인정보 없이 부서·대표번호만. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · 390×844 스크린샷 3장 | Phase 2 |
+| 2026-12-06 | 치즈 | **'오늘 달라진 것' 요약 카드**(`feat/today-changes-card`, PR #30): `우리 학교` 홈 최상단에 ① 오늘 시간표 변경(보강·결강·단축·특별실)·이번 주 다음 변경 ② D-3 이내 수행평가·신청 공지·동의/제출 가정통신문(대상 학년 필터)을 모아 보여 주고 줄을 누르면 해당 화면으로 이동. `utils/todayChanges.ts`·`components/TodayChangesCard.tsx`, `docs/FEEDBACK.md` 반영 완료 | Phase 2 |
+| 2026-12-06 | 치즈 | **학부모 뷰·가입 역할 선택·시험 D-day**(`feat/home-parent-and-roles`): `parent` 역할(`AppRole`·`ROLE_LABEL`·`signUpParent`), `useViewMode`(기기 저장·계정 직급 연동), 학부모 5탭(학교 공지·가정통신문·급식·시험 D-day·설정 — 반 톡 숨김), `ParentHomeScreen`(시험 D-day·동의/제출·학교 공지·급식, 자녀 학년 필터), `/exams` `ExamsScreen`(시험 D-day·기간 중 교시 수·시험 범위·수행평가), 가입 화면 학생/학부모 선택과 학부모 필드, 설정 '보기 화면' 전환 | Phase 2·3 |

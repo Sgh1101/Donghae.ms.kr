@@ -77,14 +77,20 @@ export function StudentAccountScreen({ navigation }: HubProps) {
               <Ionicons name="person-circle-outline" size={22} color={c.blue} />
             </View>
             <View style={styles.copyBlock}>
-              <Text style={styles.cardTitle}>동해온 학생 계정</Text>
-              <Text style={styles.bodyText}>학번으로 가입하고 담임 선생님(또는 관리자)의 승인을 받아요.</Text>
+              <Text style={styles.cardTitle}>동해온 학생·학부모 계정</Text>
+              <Text style={styles.bodyText}>학생은 학번으로, 학부모는 자녀 학년·반으로 가입하고 담임 선생님(또는 관리자)의 승인을 받아요.</Text>
             </View>
           </View>
           <ActionButton label="로그인" onPress={() => navigation.navigate('StudentLogin')} styles={styles} />
           <ActionButton
             label="학생 계정 만들기"
             onPress={() => navigation.navigate('StudentSignup')}
+            styles={styles}
+            secondary
+          />
+          <ActionButton
+            label="학부모 계정 만들기"
+            onPress={() => navigation.navigate('StudentSignup', { role: 'parent' })}
             styles={styles}
             secondary
           />
@@ -96,6 +102,12 @@ export function StudentAccountScreen({ navigation }: HubProps) {
         <Text style={styles.bodyText}>승인 상태와 내 정보·비밀번호 설정 화면을 열 수 있어요.</Text>
         <ActionButton label="승인 대기 화면" onPress={() => navigation.navigate('StudentApproval')} styles={styles} secondary />
         <ActionButton label="내 정보·비밀번호 설정" onPress={() => navigation.navigate('StudentSettings')} styles={styles} secondary />
+        <ActionButton
+          label="학부모 계정 만들기"
+          onPress={() => navigation.navigate('StudentSignup', { role: 'parent' })}
+          styles={styles}
+          secondary
+        />
       </Card>
       <Text style={styles.footnote}>
         {isSupabaseConfigured
@@ -196,10 +208,16 @@ export function StudentLoginScreen({ navigation }: LoginProps) {
       </Card>
 
       <Card style={styles.cardGap}>
-        <Text style={styles.bodyText}>아직 계정이 없나요? 학생 계정을 만들고 담임 선생님 승인을 받아요.</Text>
+        <Text style={styles.bodyText}>아직 계정이 없나요? 학생 계정을 만들고 담임 선생님 승인을 받아요. 학부모는 자녀 학년·반으로 가입해요.</Text>
         <ActionButton
           label="학생 계정 만들기"
           onPress={() => navigation.navigate('StudentSignup')}
+          styles={styles}
+          secondary
+        />
+        <ActionButton
+          label="학부모 계정 만들기"
+          onPress={() => navigation.navigate('StudentSignup', { role: 'parent' })}
           styles={styles}
           secondary
         />
@@ -218,14 +236,16 @@ export function StudentLoginScreen({ navigation }: LoginProps) {
  * 가입
  * ------------------------------------------------------------------ */
 
-export function StudentSignupScreen({ navigation }: SignupProps) {
+export function StudentSignupScreen({ navigation, route }: SignupProps) {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
   const auth = useAuth();
+  const [role, setRole] = useState<'student' | 'parent'>(route.params?.role ?? 'student');
   const [grade, setGrade] = useState('');
   const [classNumber, setClassNumber] = useState('');
   const [studentNumber, setStudentNumber] = useState('');
   const [name, setName] = useState('');
+  const [relationship, setRelationship] = useState('보호자');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -235,13 +255,65 @@ export function StudentSignupScreen({ navigation }: SignupProps) {
 
   const submit = async () => {
     setMessage('');
-    const parsed = parseStudentNumber(`${grade}${classNumber.padStart(2, '0')}${studentNumber.padStart(2, '0')}`);
-    if (!grade.trim() || !classNumber.trim() || !studentNumber.trim() || !name.trim() || !password) {
-      setMessage('학년·반·번호, 이름, 비밀번호를 모두 입력해 주세요.');
+    if (!grade.trim() || !classNumber.trim() || !name.trim() || !password) {
+      setMessage(
+        role === 'parent'
+          ? '자녀 학년·반, 보호자 이름, 비밀번호를 모두 입력해 주세요.'
+          : '학년·반·번호, 이름, 비밀번호를 모두 입력해 주세요.',
+      );
       return;
     }
     if (!/^[1-3]$/.test(grade.trim())) {
       setMessage('학년은 1~3 중 하나로 입력해 주세요.');
+      return;
+    }
+    if (role === 'parent') {
+      const classNo = Number(classNumber.trim());
+      if (!Number.isInteger(classNo) || classNo < 1 || classNo > 30) {
+        setMessage('자녀 반은 1~30 숫자로 입력해 주세요.');
+        return;
+      }
+      if (!email.trim()) {
+        setMessage('학부모 계정은 이메일이 필요해요. (승인 안내·비밀번호 재설정)');
+        return;
+      }
+      if (password.length < 8) {
+        setMessage('비밀번호는 8자 이상 입력해 주세요.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setMessage('비밀번호가 서로 같지 않아요.');
+        return;
+      }
+      setBusy(true);
+      try {
+        const signedUp = await auth.signUpParent({
+          name,
+          email: email.trim(),
+          password,
+          childGrade: Number(grade.trim()),
+          childClassNo: classNo,
+          relationship: relationship.trim() || '보호자',
+        });
+        setResult(signedUp);
+        setPassword('');
+        setConfirmPassword('');
+        setMessage(
+          signedUp.needsEmailConfirmation
+            ? `${signedUp.email} 로 확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요.`
+            : '가입 완료! 담임 선생님 승인을 기다려 주세요.',
+        );
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : '가입하지 못했어요.');
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
+    const parsed = parseStudentNumber(`${grade}${classNumber.padStart(2, '0')}${studentNumber.padStart(2, '0')}`);
+    if (!studentNumber.trim()) {
+      setMessage('번호를 입력해 주세요.');
       return;
     }
     if (!parsed) {
@@ -285,28 +357,65 @@ export function StudentSignupScreen({ navigation }: SignupProps) {
   };
 
   return (
-    <Screen title="학생 계정 만들기" subtitle="학번·이름으로 가입하고 승인을 받아요">
+    <Screen
+      title={role === 'parent' ? '학부모 계정 만들기' : '학생 계정 만들기'}
+      subtitle={
+        role === 'parent'
+          ? '자녀 학년·반으로 가입하고 담임 선생님 승인을 받아요'
+          : '학번·이름으로 가입하고 승인을 받아요'
+      }
+    >
       <ConnectionBadge />
 
       <Card style={styles.formCard}>
-        <Text style={styles.sectionLabel}>학번</Text>
+        {/* 가입 역할 — 학생 / 학부모 */}
+        <View style={styles.segment}>
+          <SegmentButton
+            label="학생"
+            active={role === 'student'}
+            onPress={() => { setRole('student'); setMessage(''); setResult(null); }}
+            accessibilityLabel="학생으로 가입"
+            styles={styles}
+          />
+          <SegmentButton
+            label="학부모"
+            active={role === 'parent'}
+            onPress={() => { setRole('parent'); setMessage(''); setResult(null); }}
+            accessibilityLabel="학부모로 가입"
+            styles={styles}
+          />
+        </View>
+        <Text style={styles.helper}>
+          {role === 'parent'
+            ? '학부모 계정은 자녀의 학교 공지·가정통신문(동의/제출)·급식·시험 D-day를 봐요. 학급 단톡(반 톡)은 보이지 않아요.'
+            : '학생 계정은 승인 후 우리 반 공지·시간표·반 톡을 모두 볼 수 있어요.'}
+        </Text>
+
+        <Text style={styles.sectionLabel}>{role === 'parent' ? '자녀 학년·반' : '학번'}</Text>
         <View style={styles.numberRow}>
           <Field label="학년" value={grade} onChangeText={(value) => { setGrade(value.replace(/\D/g, '')); setMessage(''); }} placeholder="1~3" accessibilityLabel="학년 입력" keyboardType="number-pad" maxLength={1} styles={styles} compact />
           <Field label="반" value={classNumber} onChangeText={(value) => { setClassNumber(value.replace(/\D/g, '')); setMessage(''); }} placeholder="반" accessibilityLabel="반 입력" keyboardType="number-pad" maxLength={2} styles={styles} compact />
-          <Field label="번호" value={studentNumber} onChangeText={(value) => { setStudentNumber(value.replace(/\D/g, '')); setMessage(''); }} placeholder="번호" accessibilityLabel="번호 입력" keyboardType="number-pad" maxLength={2} styles={styles} compact />
+          {role === 'student' ? (
+            <Field label="번호" value={studentNumber} onChangeText={(value) => { setStudentNumber(value.replace(/\D/g, '')); setMessage(''); }} placeholder="번호" accessibilityLabel="번호 입력" keyboardType="number-pad" maxLength={2} styles={styles} compact />
+          ) : null}
         </View>
-        <Field label="이름" value={name} onChangeText={(value) => { setName(value); setMessage(''); }} placeholder="이름" accessibilityLabel="이름 입력" maxLength={30} styles={styles} />
+        <Field label={role === 'parent' ? '보호자 이름' : '이름'} value={name} onChangeText={(value) => { setName(value); setMessage(''); }} placeholder={role === 'parent' ? '보호자 이름' : '이름'} accessibilityLabel={role === 'parent' ? '보호자 이름 입력' : '이름 입력'} maxLength={30} styles={styles} />
+        {role === 'parent' ? (
+          <Field label="관계 (선택)" value={relationship} onChangeText={(value) => { setRelationship(value); setMessage(''); }} placeholder="예: 보호자 · 모 · 부" accessibilityLabel="보호자 관계 입력" maxLength={10} styles={styles} />
+        ) : null}
         <Field
-          label="이메일 (선택)"
+          label={role === 'parent' ? '이메일' : '이메일 (선택)'}
           value={email}
           onChangeText={(value) => { setEmail(value); setMessage(''); }}
-          placeholder="비우면 학번 이메일로 가입"
+          placeholder={role === 'parent' ? '보호자 이메일' : '비우면 학번 이메일로 가입'}
           accessibilityLabel="이메일 입력"
           keyboardType="email-address"
           styles={styles}
         />
         <Text style={styles.helper}>
-          서버에서 이메일 확인(Confirm email)이 켜져 있으면 실제 이메일을 넣어야 로그인할 수 있어요.
+          {role === 'parent'
+            ? '학부모 계정은 이메일이 필수예요. 승인 안내와 비밀번호 재설정에 쓰여요.'
+            : '서버에서 이메일 확인(Confirm email)이 켜져 있으면 실제 이메일을 넣어야 로그인할 수 있어요.'}
         </Text>
         <Field label="비밀번호" value={password} onChangeText={(value) => { setPassword(value); setMessage(''); }} placeholder="8자 이상" accessibilityLabel="비밀번호 입력" secureTextEntry styles={styles} />
         <Field label="비밀번호 확인" value={confirmPassword} onChangeText={(value) => { setConfirmPassword(value); setMessage(''); }} placeholder="비밀번호 다시 입력" accessibilityLabel="비밀번호 확인 입력" secureTextEntry styles={styles} />
@@ -318,7 +427,9 @@ export function StudentSignupScreen({ navigation }: SignupProps) {
         <Card style={styles.cardGap}>
           <Text style={styles.cardTitle}>{result.needsEmailConfirmation ? '이메일 확인이 필요해요' : '승인 대기 단계'}</Text>
           <Text style={styles.bodyText}>
-            담임 선생님 또는 관리자가 승인하면 우리 반 데이터가 열려요. 승인 전에는 반 콘텐츠를 볼 수 없습니다.
+            {role === 'parent'
+              ? '담임 선생님이 승인하면 자녀 반의 학교 공지·가정통신문(동의/제출)·급식·시험 D-day가 열려요.'
+              : '담임 선생님 또는 관리자가 승인하면 우리 반 데이터가 열려요. 승인 전에는 반 콘텐츠를 볼 수 없습니다.'}
           </Text>
           <ActionButton label="승인 상태 보기" onPress={() => navigation.navigate('StudentApproval')} styles={styles} secondary />
           <ActionButton label="로그인 화면으로" onPress={() => navigation.navigate('StudentLogin')} styles={styles} secondary />
@@ -525,18 +636,20 @@ function SegmentButton({
   active,
   onPress,
   styles,
+  accessibilityLabel,
 }: {
   label: string;
   active: boolean;
   onPress: () => void;
   styles: ReturnType<typeof createStyles>;
+  accessibilityLabel?: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
-      accessibilityLabel={`${label}로 로그인`}
+      accessibilityLabel={accessibilityLabel ?? `${label}로 로그인`}
       style={({ pressed }) => [styles.segmentChip, active && styles.segmentChipActive, pressed && styles.pressed]}
     >
       <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{label}</Text>

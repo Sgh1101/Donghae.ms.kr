@@ -6,6 +6,7 @@ import { useColorScheme } from 'react-native';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import BoardClassesScreen from '../screens/BoardClassesScreen';
 import BoardTeachersScreen from '../screens/BoardTeachersScreen';
+import ExamsScreen from '../screens/ExamsScreen';
 import FormsScreen from '../screens/FormsScreen';
 import GuideScreen from '../screens/GuideScreen';
 import MealsScreen from '../screens/MealsScreen';
@@ -53,6 +54,7 @@ const linking = {
       Meals: 'meals',
       Vacation: 'vacation',
       Guide: 'guide',
+      Exams: 'exams',
     },
   },
 };
@@ -94,6 +96,7 @@ export default function RootNavigator() {
         <Stack.Screen name="Meals" component={MealsScreen} />
         <Stack.Screen name="Vacation" component={VacationScreen} />
         <Stack.Screen name="Guide" component={GuideScreen} />
+        <Stack.Screen name="Exams" component={ExamsScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>
     </NavigationContainer>

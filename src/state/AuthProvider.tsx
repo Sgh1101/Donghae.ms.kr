@@ -34,6 +34,7 @@ import {
   fetchSchool,
   registerStudent,
   registerTeacher,
+  registerParent,
   type AppRole,
   type ApprovalStatus,
   type ClassRow,
@@ -49,6 +50,7 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   homeroom_teacher: '담임 교사',
   subject_teacher: '교과 교사',
   student: '학생',
+  parent: '학부모',
 };
 
 export const STATUS_LABEL: Record<ApprovalStatus, string> = {
@@ -68,6 +70,18 @@ export interface SignUpStudentInput {
 export interface SignUpStudentResult {
   needsEmailConfirmation: boolean;
   email: string;
+}
+
+export interface SignUpParentInput {
+  /** 보호자 이름 */
+  name: string;
+  email: string;
+  password: string;
+  /** 자녀 학년·반 — 승인 후 자녀 반 자료를 읽는 기준 */
+  childGrade: number;
+  childClassNo: number;
+  /** 보호자 관계 (예: '보호자', '모', '부') */
+  relationship: string;
 }
 
 interface AuthContextValue {
@@ -99,6 +113,7 @@ interface AuthContextValue {
     email: string;
     password: string;
   }) => Promise<SignUpStudentResult>;
+  signUpParent: (input: SignUpParentInput) => Promise<SignUpStudentResult>;
   signOut: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   refresh: () => Promise<void>;
@@ -325,6 +340,72 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [loadForSession],
   );
 
+  const signUpParent = useCallback(
+    async (input: SignUpParentInput): Promise<SignUpStudentResult> => {
+      const name = input.name.trim();
+      const email = input.email.trim();
+      const relationship = input.relationship.trim() || '보호자';
+      if (!name) throw new Error('보호자 이름을 입력해 주세요.');
+      if (!email) throw new Error('학부모 계정은 이메일이 필요해요. (승인 안내·비밀번호 재설정)');
+      if (input.password.length < 8) throw new Error('비밀번호는 8자 이상 입력해 주세요.');
+      if (!Number.isInteger(input.childGrade) || input.childGrade < 1 || input.childGrade > 3) {
+        throw new Error('자녀 학년은 1~3 중 하나로 입력해 주세요.');
+      }
+      if (!Number.isInteger(input.childClassNo) || input.childClassNo < 1 || input.childClassNo > 30) {
+        throw new Error('자녀 반은 1~30 숫자로 입력해 주세요.');
+      }
+      const client = requireSupabase();
+
+      const { data, error: signUpError } = await client.auth.signUp({
+        email,
+        password: input.password,
+        options: {
+          data: {
+            display_name: name,
+            role: 'parent',
+            child_grade: input.childGrade,
+            child_class_no: input.childClassNo,
+            relationship,
+          },
+        },
+      });
+      if (signUpError) throw new Error(messageOf(signUpError));
+
+      await savePendingRegistration({
+        kind: 'parent',
+        name,
+        email,
+        childGrade: input.childGrade,
+        childClassNo: input.childClassNo,
+        relationship,
+        createdAt: new Date().toISOString(),
+      });
+
+      if (!data.session || !data.user) {
+        return { needsEmailConfirmation: true, email };
+      }
+
+      try {
+        await registerParent({
+          userId: data.user.id,
+          name,
+          email,
+          childGrade: input.childGrade,
+          childClassNo: input.childClassNo,
+          relationship,
+        });
+        await clearPendingRegistration();
+      } catch (registrationError) {
+        throw new Error(
+          `${messageOf(registrationError)} 학부모 계정 연결(0007 마이그레이션)이 아직 서버에 적용되지 않았어요. 가입 계정은 만들어졌으니, 적용 뒤 다시 로그인하면 이어서 연결됩니다.`,
+        );
+      }
+      await loadForSession(data.session);
+      return { needsEmailConfirmation: false, email };
+    },
+    [loadForSession],
+  );
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     const { error: signOutError } = await supabase.auth.signOut();
@@ -381,6 +462,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithEmail,
       signUpStudent,
       signUpTeacher,
+      signUpParent,
       signOut,
       changePassword,
       refresh,
@@ -399,6 +481,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signInWithEmail,
       signUpStudent,
       signUpTeacher,
+      signUpParent,
       signOut,
       changePassword,
       refresh,

@@ -94,13 +94,13 @@ function AdminDashboardContent() {
   const writes = useTeacherWrites();
 
   const [role, setRole] = useState<TeacherRole>(() =>
-    auth.role && auth.role !== 'student' ? auth.role : 'principal',
+    auth.role && auth.role !== 'student' && auth.role !== 'parent' ? auth.role : 'principal',
   );
   const [menu, setMenu] = useState<MenuKey>('home');
 
   // 서버 직급이 있으면 화면의 직급도 그 값으로 맞춘다 (미리보기 전환은 그대로 허용).
   useEffect(() => {
-    if (auth.role && auth.role !== 'student') setRole(auth.role);
+    if (auth.role && auth.role !== 'student' && auth.role !== 'parent') setRole(auth.role);
   }, [auth.role]);
 
   const caps = capabilitiesFor(role);
