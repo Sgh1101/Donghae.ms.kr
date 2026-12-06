@@ -1,10 +1,10 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(PR #9·#11 머지 · 학생 계정 화면 · Supabase 스키마/RLS · Vercel 3화면·직급별 권한 스펙) + 키링(공통 컴포넌트)**
+> 마지막 갱신: **2026-12-06 · 치즈(PR #9·#11 머지 · 학생 계정 화면 · NEIS 어댑터 · 교사용 `/teacher`·`/admin` · Supabase 스키마/RLS) + 키링(공통 컴포넌트)**
 
-**현재 단계: Phase 3-B — Supabase 스키마·RLS 초석(`supabase/migrations/0001_initial_schema.sql`) 추가, Vercel 3화면 배포 준비**
-**다음 단계: Supabase 프로젝트 생성·적용 → Auth 가입/승인 화면, Vercel 3화면 배포, NEIS 어댑터**
+**현재 단계: Phase 3-A·3-B — NEIS 어댑터(`src/data/neisAdapter.ts`) 연결, Supabase 스키마·RLS 초석, 교사용 3화면(`/`·`/teacher`·`/admin`) 라우팅 구현**
+**다음 단계: Supabase 프로젝트 생성·적용 → Auth 가입/승인 연결, NEIS 인증키 발급 → 실데이터 확인, Vercel 배포**
 
 > 🎯 **제품 정의(회장님 지시)**: 학생이 **다른 앱(컴시간알리미·교육청 앱)을 따로 켜지 않아도** `동해온` 하나에서 **시간표 · 급식 · 학교/반 공지 · 가정통신문 · 교장 선생님 말씀 · 학사일정 · 수행평가 · 시험범위 · 제출물 · 반 톡**까지 모두 해결되는 **올인원** 구조.
 
@@ -67,9 +67,9 @@
 
 | # | 할 일 | 담당(제안) | 비고 |
 | --- | --- | --- | --- |
-| 1 | NEIS `misTimetable` 어댑터를 `TimetableSlot[]`로 변환해 `mergeTimetableSlots`에 연결 | 보이 | 시간표 UI·관리자 오버라이드는 `f44a5ff`에서 완료 |
-| 2 | 공지·가정통신문 목록/상세 + 첨부(PDF·HWP) 뷰어 | 큐 | `#1174`에서 공지 상세 수락 |
-| 3 | NEIS 인증키 발급 + 시간표·급식·학사일정 어댑터 초안 | 보이 | Phase 3 선행 작업 |
+| 1 | **Supabase 프로젝트 생성·마이그레이션 적용** (`supabase link` → `supabase db push`) | 은찬(로그인) + 치즈 | 교사·학생 화면의 저장·승인을 실제로 켜는 첫 단추 |
+| 2 | **NEIS 인증키 발급** 후 `EXPO_PUBLIC_NEIS_*` 등록 → 실제 시간표·급식·학사일정 확인 | 은찬(키) + 치즈 | 어댑터는 `src/data/neisAdapter.ts`로 완료, 키만 없음 |
+| 3 | 교사용 화면 Supabase Auth·RLS 연결 (승인 대기 실데이터·저장) | 치즈 | `/teacher`·`/admin` 미리보기 완료 |
 
 ---
 
@@ -136,7 +136,9 @@
 - [x] Stack Navigator 도입 (탭 → 공지 상세·질문 작성/수정)
 - [x] 공지 Q&A **질문 작성 / 내 질문 수정·삭제** (샘플 기반, 앱 실행 중 메모리에서만 유지)
 - [x] 공지 상세·질문 폼은 `Screen`/`GradientBackdrop` 및 `Card`/`Glass`를 사용하고, Liquid Glass 테마 토큰·다크 모드를 적용
-- [ ] **교사용 웹·앱 스펙(신규 2026-12-06)**: Expo Web 반응형 **교사 대시보드 라우트**(`/admin`, 웹 전용 2단 레이아웃 — 좌측 반/메뉴, 우측 편집 패널) — 교무실 PC 브라우저(1280pt 이상) 기준, 같은 라우트가 좁은 폭에서 **모바일 관리자 모드 1단**으로 전환
+- [x] **교사용 3화면 라우팅**: React Navigation `linking`으로 `/`(학생 5탭)·`/teacher`(선생님 모바일 390~430pt)·`/admin`(선생님 PC 대시보드, 1280px 이상 2단 · 좁으면 1단) 분리 — `vercel.json` SPA rewrite와 함께 동작
+- [x] **교사용 화면 UI (미리보기)**: 직급 4종(교장·교감·담임·교과) 전환 배지·권한 목록, 공지·가정통신문·수행평가·시험범위·시간표 변경 등록 폼(대상 선택지는 직급 권한으로 필터), 학생·교사 승인 대기 목록, 교장 말씀 작성은 `principal`/`vice_principal`만 활성 — Liquid Glass 토큰 재사용 (`src/screens/TeacherMobileScreen.tsx`·`AdminDashboardScreen.tsx`·`src/components/TeacherKit.tsx`)
+- [ ] 교사용 화면 Supabase Auth·RLS 실연결 (저장·승인·알림)
 - [ ] 교사 작성 공통 폼: **공지 · 가정통신문 · 수행평가 · 시험범위 · 시간표 변경(보강/결강/단축)** — PC 웹과 모바일 관리자 모드가 같은 컴포넌트·훅을 쓰고, 저장 즉시 Realtime으로 학생 앱에 반영
 - [ ] 교사 편집 충돌 표시(다른 교사가 같은 항목을 먼저 저장한 경우) · 저장 실패 재시도 · 초안(draft) 상태
 - [x] **학생 계정 화면**: 학번(학년·반·번호)·이름·비밀번호 가입, 로그인, 승인 대기, 내 정보·비밀번호 변경 UI (미리보기; Supabase 연결·승인 검증은 3-B)
@@ -153,11 +155,13 @@
 
 ### 3-A. 외부 데이터 (NEIS 교육정보 개방 포털)
 - [ ] 학교 기본정보 API(`schoolInfo`)로 `officeCode`·`schoolCode` 확정 → `.env`/`app.json extra`(공개 저장소 커밋 주의)
-- [ ] **중학교 시간표 API(`misTimetable`)** — `AY`·`SEM`·`ALL_TI_YMD`(또는 `TI_FROM_YMD`~`TI_TO_YMD`)·`GRADE`·`CLASS_NM` → `TimetableSlot` 변환. **중학교도 공식 제공 확인됨(기존 "중학교는 시간표 API 없음" 메모 정정)**
-- [ ] 시간표 주 단위 캐시 + `LOAD_DTM`(수정일자) 비교로 **시간표 변경 감지**
-- [ ] 급식 식단 API(`mealServiceDietInfo`) — `DDISH_NM`의 알레르기 번호 파싱, `CAL_INFO`·`NTR_INFO`·`ORPLC_INFO`, 날짜 범위 조회 → `Meal` 변환
-- [ ] 학사일정 API(`SchoolSchedule`) → `AcademicEvent` 변환
-- [ ] 공휴일·방학·데이터 없음(`INFO-200`) 처리, 실패 시 샘플 폴백
+- [x] **중학교 시간표 API(`misTimetable`) 어댑터** — `TI_FROM_YMD`~`TI_TO_YMD`·`GRADE`·`CLASS_NM` 응답을 `TimetableSlot[]`로 변환(`src/data/neisAdapter.ts`, `hisTimetable` 아님). 같은 요일·교시는 최신 날짜 값 사용, `LOAD_DTM`을 `updatedAt`으로 반환
+- [x] **`TimetableProvider` 연결** — 인증키가 있으면 이번 주 정규 시간표를 받아 `mergeTimetableSlots`(관리자 변경 > NEIS)로 병합, 없으면 샘플 유지
+- [ ] 시간표 주 단위 캐시 + `LOAD_DTM`(수정일자) 비교로 **시간표 변경 감지**(값은 반환하지만 비교·알림은 미구현)
+- [x] 급식 식단 API(`mealServiceDietInfo`) — `DDISH_NM` `<br/>` 분리·알레르기 번호(1~19) 파싱, `CAL_INFO` 정규화, `ORPLC_INFO` → `Meal`
+- [x] 학사일정 API(`SchoolSchedule`) — `AA_YMD`·`EVENT_NM` → `AcademicEvent`(dday 계산, 제목으로 시험·방학·행사 추정)
+- [x] 공휴일·방학·데이터 없음(`INFO-200`) 처리 — 데이터 없음은 빈 배열(목으로 바꾸지 않음), 네트워크·형식 오류만 샘플 폴백
+- [ ] NEIS 인증키 발급(`EXPO_PUBLIC_NEIS_*`) 후 실데이터 확인
 - [ ] API 키 `.env` 관리 + 호출 한도 대비 캐시
 - [ ] (선택) 학교 홈페이지 게시판 수집: 공지·가정통신문 **목록 HTML 파싱 → 새 글 감지 → 관리자 승인 후 게시**. 학년·반 게시판은 로그인 필요(비회원 열람 불가) → 자동 수집 불가, 직접 입력
 
@@ -248,7 +252,8 @@
 
 - **관리자 코드·알림·공지 등록 버튼은 화면만** 있고 실제 동작은 Phase 3입니다. (누르면 안내 Alert) — Phase 3에서 **계정·역할 기반**(학생 승인 / 교사 승인)으로 교체합니다.
 - **학생 계정 화면은 미리보기 전용**입니다. Supabase Auth 가입·로그인, 승인 요청/상태 조회, 비밀번호 변경은 Phase 3-B 연결 전에는 동작하지 않으며 입력값을 저장하지 않습니다.
-- **교사용 `동해온 교사용`은 아직 화면·스펙만**입니다. `/admin` 대시보드 라우트와 Supabase 연결은 Phase 2-B·3-B 작업입니다.
+- **교사용 `동해온 교사용`은 화면·라우팅까지 구현**됐고(`/teacher`·`/admin`), 저장·승인·알림은 Supabase Auth·RLS 연결 전이라 **입력값을 저장하지 않는 미리보기**입니다. 직급 전환은 화면 미리보기용 스위치이며 실제 권한은 서버 RLS가 강제합니다.
+- **NEIS 어댑터는 인증키가 없어 샘플로 동작**합니다. `.env`에 `EXPO_PUBLIC_NEIS_API_KEY`·`EXPO_PUBLIC_NEIS_OFFICE_CODE`·`EXPO_PUBLIC_NEIS_SCHOOL_CODE`를 넣으면 `/hub/misTimetable` 등을 실제 호출합니다. 인증키는 공개 번들에 들어가므로 유출에 주의합니다.
 - **시간표 변경(임시시간표)은 메모리 상태**입니다. 앱을 끄면 관리자 등록분이 사라지고 샘플 4건으로 돌아갑니다. (영구 저장은 Phase 3에서 `TimetableProvider`의 `addOverride`/`removeOverride`만 교체)
 - 시간표·급식·학사일정 모두 **샘플**이며, 임시변경 날짜는 데모가 보이도록 "이번 주"로 계산합니다.
 - **반 톡** 메시지·차단·신고는 **메모리 상태**입니다. 앱을 끄면 샘플 대화로 돌아가고, 신고는 서버에 접수되지 않습니다(Phase 3에서 관리자 서버·24시간 검토 절차 연결). 관리자 모드 토글도 지금은 코드 확인 없이 켜지는 데모입니다.
@@ -292,5 +297,8 @@
 | 2026-12-06 | 치즈 | **Vercel 3화면 배포 스펙**: `vercel.json`(SPA rewrite·immutable 캐시)·`docs/deploy-vercel.md`(학생 `/` · 교사 모바일 `/teacher` · 교사 PC `/admin` 2단, 직급별 접근표, 환경 변수). 실제 배포는 은찬 님 Vercel 로그인 필요 | Phase 2·3 |
 | 2026-12-06 | 치즈 | 교장 선생님 말씀 섹션 **조건부 렌더링**: `principalMessage`를 `PrincipalMessage | null`로 바꾸고, 값이 없으면 섹션 제목·카드·안내 문구 없이 통째로 숨김(회장님 지시 "교장쌤 말씀은 있을때만 뜨는걸로") | Phase 2 |
 | 2026-12-06 | 치즈 | **PR #9 리뷰·머지**: `feat/notice-detail-qna-crud`를 최신 `main`(`8b5c370`)과 병합(충돌은 `PROGRESS.md` 1개), `@react-navigation/native-stack`이 `package.json`에 빠져 `tsc`가 실패하던 문제 보정(`^7.21.1` 추가·`npm install`), `npx tsc --noEmit` 0건 · Expo Doctor 20/20 · Android export 2.5MB 확인. 웹 export 후 390×844@3x(iPhone 14 안전영역) 헤드리스 Chrome으로 공지 상세·첨부·질문 작성 화면 캡처 | Phase 2 |
+| 2026-12-06 | 치즈 | **PR #11 리뷰·머지**: `feat/student-account-flows`를 최신 `main`(PR #13, `20bb0f3`)과 병합(충돌 `PROGRESS.md` 1건), `npx tsc --noEmit` 0건 · Expo Doctor 20/20 · Android/Web export 통과 확인 후 `main` 반영 |
+| 2026-12-06 | 치즈 | **NEIS 어댑터**(`src/data/neisAdapter.ts`): 중학교 `misTimetable`·`mealServiceDietInfo`·`SchoolSchedule` 파싱, `INFO-200`(데이터 없음)과 오류 구분, 알레르기 번호 추출, 인증키 없으면 샘플 fallback, `TimetableProvider`가 주간 정규 시간표로 연결 |
+| 2026-12-06 | 치즈 | **교사용 `/teacher`·`/admin` 화면**: 직급 4종 권한 배지·전환 미리보기, 등록 폼 미리보기(공지·가정통신문·수행평가·시험범위·시간표 변경·교장 말씀), 학생·교사 승인 대기 목록, PC 1280px 이상 2단/좁은 화면 1단 — 헤드리스 Chrome 390×844·1440×900·1024×900 캡처로 검수 |
 | 2026-12-06 | 치즈 | **교사용 PC 웹 + 앱 양쪽 작성 지원 스펙 추가**: 학생용 `동해온` / 교사용 `동해온 교사용`(PC 웹 대시보드 + 모바일 관리자 모드) **앱 단위 분리·백엔드만 공유**, 교사 추가·승인·담당 반/과목, 학생 학번·비번 가입·승인, 학기/반 설정, Supabase(Auth·Postgres·RLS·Realtime) 영구 운영 — `PROGRESS.md` Phase 2-B / 3-B / 4 반영 | Phase 2·3 |
 | 2026-12-06 | 큐 | `feat/student-account-flows`: 학생 가입·로그인·승인 대기·내 정보/비밀번호 설정 화면 미리보기와 설정 탭 내비게이션 추가; 입력값 미저장·서버 미연결을 화면에 고지. `tsc`, Expo Doctor 20/20, Web/Android export 통과 | Phase 2-B |

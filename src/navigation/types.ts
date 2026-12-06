@@ -14,6 +14,10 @@ export type RootStackParamList = {
   MainTabs: NavigatorScreenParams<TabParamList> | undefined;
   NoticeDetail: { noticeId: string };
   QuestionForm: { questionId?: string };
+  /** 선생님 모바일 화면 — 웹 경로 `/teacher` */
+  Teacher: undefined;
+  /** 선생님 PC 대시보드 — 웹 경로 `/admin` (1280px 이상 2단) */
+  AdminDashboard: undefined;
 };
 
 export type SchoolNavigationProp = CompositeNavigationProp<

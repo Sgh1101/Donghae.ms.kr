@@ -4,6 +4,8 @@ node_modules/
 # Expo / Metro
 .expo/
 dist/
+dist-web/
+export-android/
 web-build/
 .expo-shared/
 

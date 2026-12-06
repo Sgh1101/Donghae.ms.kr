@@ -1,5 +1,6 @@
-import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { createNeisAdapter } from '../data/neisAdapter';
 import { sampleTimetable, sampleTimetableOverrides } from '../data/sample';
 import type {
   ClassTimetable,
@@ -7,6 +8,7 @@ import type {
   TimetableOverride,
   Weekday,
 } from '../types';
+import { addDays, schoolWeekStart, toISODate } from '../utils/timetable';
 
 /**
  * 시간표 상태 저장소
@@ -44,17 +46,52 @@ interface TimetableContextValue {
 const TimetableContext = createContext<TimetableContextValue | null>(null);
 
 export function TimetableProvider({ children }: { children: React.ReactNode }) {
+  const [timetable, setTimetable] = useState<ClassTimetable>(() => sampleTimetable);
   const [overrides, setOverrides] = useState<TimetableOverride[]>(() => sampleTimetableOverrides);
   const sequence = useRef(0);
 
+  /**
+   * NEIS 인증키가 있으면 이번 주 정규 시간표를 받아 온다.
+   * 없거나 실패하면 샘플 시간표를 그대로 쓴다 (어댑터가 fallback을 돌려준다).
+   * 받아 온 `TimetableSlot[]`은 관리자 변경과 `mergeTimetableSlots`에서 병합된다.
+   */
+  useEffect(() => {
+    const adapter = createNeisAdapter();
+    if (!adapter.configured) return undefined;
+
+    let cancelled = false;
+    const monday = schoolWeekStart(new Date());
+    adapter
+      .classTimetable({
+        grade: 2,
+        classNm: '1',
+        classLabel: sampleTimetable.classLabel,
+        semesterLabel: sampleTimetable.semesterLabel,
+        fromDate: toISODate(monday),
+        toDate: toISODate(addDays(monday, 4)),
+      })
+      .then((result) => {
+        if (!cancelled && result.source === 'neis' && result.data.slots.length > 0) {
+          setTimetable(result.data);
+        }
+      })
+      .catch(() => {
+        // 어댑터가 이미 mock으로 대체하므로 화면은 샘플 시간표를 계속 보여 준다.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const addOverride = useCallback((input: TimetableOverrideInput): TimetableOverride => {
     sequence.current += 1;
-    const base = sampleTimetable.slots.find(
+    const base = timetable.slots.find(
       (slot) => slot.day === input.day && slot.period === input.period,
     );
     // 과목이 바뀌면(보강 등) 그 과목을 가르치는 선생님·교실을 정규 시간표에서 찾아 기본값으로 쓴다.
     const sameSubject = input.subject
-      ? sampleTimetable.slots.find((slot) => slot.subject === input.subject)
+      ? timetable.slots.find((slot) => slot.subject === input.subject)
       : undefined;
 
     const override: TimetableOverride = {
@@ -76,7 +113,7 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
       override,
     ]);
     return override;
-  }, []);
+  }, [timetable]);
 
   const removeOverride = useCallback((id: string) => {
     // TODO(persistence): 서버 삭제 요청으로 교체.
@@ -88,8 +125,8 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo<TimetableContextValue>(
-    () => ({ timetable: sampleTimetable, overrides, addOverride, removeOverride, resetOverrides }),
-    [overrides, addOverride, removeOverride, resetOverrides],
+    () => ({ timetable, overrides, addOverride, removeOverride, resetOverrides }),
+    [timetable, overrides, addOverride, removeOverride, resetOverrides],
   );
 
   return <TimetableContext.Provider value={value}>{children}</TimetableContext.Provider>;
