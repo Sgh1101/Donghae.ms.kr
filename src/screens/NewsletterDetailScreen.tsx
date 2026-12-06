@@ -9,11 +9,28 @@ import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { useContent } from '../state/ContentProvider';
 import { useNewsletterResponses } from '../data/useNewsletterResponses';
+import { HWP_OPEN_NOTE, openSchoolAttachment } from '../data/attachments';
 import { sourceUrlHost } from '../data/newsletterSource';
 import type { RootStackParamList } from '../navigation/types';
 import { iconSize, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import type { NoticeAttachment } from '../types';
 import { targetGradesLabel, targetGradesOf } from '../utils/audience';
 import { deadlineInfo, formatDeadlineLabel } from '../utils/deadline';
+
+async function pressAttachment(attachment: NoticeAttachment) {
+  try {
+    const result = await openSchoolAttachment(attachment);
+    if (result === 'sample') {
+      Alert.alert(
+        attachment.name,
+        `${attachment.format} · ${attachment.sizeLabel}\n\n경로가 없는 안내 파일이에요. 교사가 올린 파일만 열 수 있어요.`,
+        [{ text: '확인' }],
+      );
+    }
+  } catch (error) {
+    Alert.alert('파일을 열 수 없어요', error instanceof Error ? error.message : '잠시 뒤에 다시 시도해 주세요.');
+  }
+}
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NewsletterDetail'>;
 
@@ -215,13 +232,7 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
             {newsletter.attachments.map((attachment, index) => (
               <Pressable
                 key={attachment.id}
-                onPress={() =>
-                  Alert.alert(
-                    attachment.name,
-                    `${attachment.format} · ${attachment.sizeLabel}\n\n실제 파일 미리보기는 첨부파일 저장소 연동 단계에서 연결합니다.`,
-                    [{ text: '확인' }],
-                  )
-                }
+                onPress={() => void pressAttachment(attachment)}
                 accessibilityRole="button"
                 accessibilityLabel={`${attachment.name}, ${attachment.format}, ${attachment.sizeLabel}`}
                 style={({ pressed }) => [
@@ -249,6 +260,9 @@ export default function NewsletterDetailScreen({ route, navigation }: Props) {
               </Pressable>
             ))}
           </Card>
+          {newsletter.attachments.some((item) => item.format === 'HWP' || item.path) ? (
+            <Text style={s.fileNote}>{HWP_OPEN_NOTE} 주소는 120초 동안만 열려요.</Text>
+          ) : null}
         </>
       ) : null}
 
@@ -332,6 +346,7 @@ function createStyles(c: Palette) {
     printText: { flex: 1, minWidth: 0, gap: 2 },
     printTitle: { ...typography.subhead, fontWeight: '700', color: c.blueOnSoft },
     printHost: { ...typography.caption, color: c.blueOnSoft },
+    fileNote: { ...typography.caption, color: c.secondaryText, lineHeight: 18 },
     attachmentCard: { overflow: 'hidden' },
     attachmentRow: {
       minHeight: touch.min + spacing.md,

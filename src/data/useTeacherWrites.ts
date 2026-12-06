@@ -7,7 +7,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { parsePickedAttachment, uploadSchoolFile } from './attachments';
 import {
+  appendNewsletterAttachment,
+  appendNoticeAttachment,
   classLabel as toClassLabel,
   createAssessment,
   createExamScope,
@@ -65,6 +68,27 @@ function parseIsoDate(value: string | undefined): string | null {
 /** 입력 검증 오류 — 서버 오류 문구로 감싸지 않고 폼에 그대로 보여 준다. */
 function formError(message: string): Error {
   return Object.assign(new Error(message), { formValidation: true });
+}
+
+async function attachUploadedFile(
+  kind: 'notices' | 'newsletters',
+  schoolId: string,
+  rowId: string | null,
+  raw: string | undefined,
+): Promise<void> {
+  const picked = parsePickedAttachment(raw);
+  if (!picked) return;
+  if (!rowId) {
+    throw new Error('글은 저장됐지만 이 서버에서는 글 번호를 받지 못해 파일을 붙이지 못했어요.');
+  }
+  try {
+    const file = await uploadSchoolFile({ schoolId, kind, rowId, file: picked });
+    if (kind === 'notices') await appendNoticeAttachment(rowId, file);
+    else await appendNewsletterAttachment(rowId, file);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : '파일을 올리지 못했어요.';
+    throw new Error(`글은 저장됐지만 파일을 붙이지 못했어요. ${detail}`);
+  }
 }
 
 function splitSubjectRoom(value: string): { subject: string; room: string | null } {
@@ -172,7 +196,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
         // 샘플 이름('2학년 1반')이 실제로는 다른 학교 반으로 저장되던 구멍을 막는다.
         return matched ?? null;
       }
-      return classes[0] ?? null;
+      return classes.length === 1 ? classes[0] : null;
     },
     [],
   );
@@ -206,7 +230,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
             if (applyMethod && applyMethod.length > 120) {
               throw formError('신청 방법은 120자 이내로 입력해 주세요.');
             }
-            await createNotice({
+            const noticeId = await createNotice({
               schoolId: profile.school_id,
               classId: cls?.id ?? null,
               title: values.title,
@@ -216,6 +240,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               applyDeadline,
               applyMethod,
             });
+            await attachUploadedFile('notices', profile.school_id, noticeId, values.attachment);
             return;
           }
           case 'newsletter': {
@@ -227,7 +252,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
             if (requiresResponse && !responseDeadline) {
               throw formError('동의·제출을 고른 경우 회신 마감일을 입력해 주세요.');
             }
-            await createNewsletter({
+            const newsletterId = await createNewsletter({
               schoolId: profile.school_id,
               targetGrade,
               title: values.title,
@@ -239,6 +264,7 @@ export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boo
               responseKind: requiresResponse ? (responseChoice as '동의' | '제출') : null,
               responseDeadline,
             });
+            await attachUploadedFile('newsletters', profile.school_id, newsletterId, values.attachment);
             return;
           }
           case 'assessment': {

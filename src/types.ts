@@ -15,6 +15,8 @@ export interface NoticeAttachment {
   name: string;
   format: NoticeAttachmentFormat;
   sizeLabel: string;
+  /** 저장소 경로. 없으면 샘플 안내만 보여 준다. */
+  path?: string;
 }
 
 export interface SchoolNotice {

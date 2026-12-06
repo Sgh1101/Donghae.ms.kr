@@ -7,12 +7,28 @@ import Card from '../components/Card';
 import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
+import { HWP_OPEN_NOTE, openSchoolAttachment } from '../data/attachments';
 import { useContent } from '../state/ContentProvider';
 import type { RootStackParamList } from '../navigation/types';
 import { iconSize, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
-import type { NoticeCategory } from '../types';
+import type { NoticeAttachment, NoticeCategory } from '../types';
 import { targetGradesLabel, targetGradesOf } from '../utils/audience';
 import { deadlineInfo, formatDeadlineLabel } from '../utils/deadline';
+
+async function pressAttachment(attachment: NoticeAttachment) {
+  try {
+    const result = await openSchoolAttachment(attachment);
+    if (result === 'sample') {
+      Alert.alert(
+        '샘플 첨부파일',
+        `${attachment.name}\n${attachment.format} · ${attachment.sizeLabel}\n\n이 저장소에는 실제 문서 파일이 포함되어 있지 않습니다. 경로가 있는 파일만 열 수 있어요.`,
+        [{ text: '확인' }],
+      );
+    }
+  } catch (error) {
+    Alert.alert('파일을 열 수 없어요', error instanceof Error ? error.message : '잠시 뒤에 다시 시도해 주세요.');
+  }
+}
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NoticeDetail'>;
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
@@ -139,15 +155,9 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
             {notice.attachments.map((attachment, index) => (
               <Pressable
                 key={attachment.id}
-                onPress={() =>
-                  Alert.alert(
-                    '샘플 첨부파일',
-                    `${attachment.name}\n${attachment.format} · ${attachment.sizeLabel}\n\n이 저장소에는 실제 문서 파일이 포함되어 있지 않습니다. 실제 PDF/HWP 미리보기는 첨부파일 연동 단계에서 연결해야 합니다.`,
-                    [{ text: '확인' }],
-                  )
-                }
+                onPress={() => void pressAttachment(attachment)}
                 accessibilityRole="button"
-                accessibilityLabel={`${attachment.name}, ${attachment.format}, ${attachment.sizeLabel}. 샘플 첨부파일 정보 보기`}
+                accessibilityLabel={`${attachment.name}, ${attachment.format}, ${attachment.sizeLabel}. ${attachment.path ? '파일 열기' : '샘플 첨부파일 정보 보기'}`}
                 style={({ pressed }) => [
                   styles.attachmentRow,
                   index < notice.attachments!.length - 1 && styles.attachmentDivider,
@@ -169,6 +179,9 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
               </Pressable>
             ))}
           </Card>
+          {notice.attachments.some((item) => item.format === 'HWP' || item.path) ? (
+            <Text style={styles.fileNote}>{HWP_OPEN_NOTE} 주소는 120초 동안만 열려요.</Text>
+          ) : null}
         </>
       ) : null}
 
@@ -272,6 +285,7 @@ function createStyles(c: Palette) {
       paddingHorizontal: spacing.md,
       paddingVertical: spacing.sm,
     },
+    fileNote: { ...typography.caption, color: c.secondaryText, lineHeight: 18 },
     attachmentDivider: {
       borderBottomWidth: StyleSheet.hairlineWidth,
       borderBottomColor: c.separator,

@@ -1,10 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
 import type { ComponentProps } from 'react';
 
 import Card from './Card';
 import Pill from './Pill';
+import {
+  attachmentExtension,
+  formatBytes,
+  MAX_ATTACHMENT_BYTES,
+  parsePickedAttachment,
+  serializePickedAttachment,
+} from '../data/attachments';
 import {
   CAPABILITY_ROWS,
   capabilitiesFor,
@@ -497,6 +505,68 @@ export function FormPreview({
   );
 }
 
+function FileField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  const c = useColors();
+  const s = useMemo(() => createStyles(c), [c]);
+  const picked = parsePickedAttachment(value);
+
+  const pick = async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+      multiple: false,
+      type: ['application/pdf', 'application/x-hwp', 'application/vnd.hancom.hwp', 'application/vnd.hancom.hwpx', '*/*'],
+    });
+    if (result.canceled || result.assets.length === 0) return;
+    const asset = result.assets[0];
+    const name = asset.name || 'file';
+    if (!attachmentExtension(name)) {
+      Alert.alert('파일을 올릴 수 없어요', 'PDF, HWP, HWPX 파일만 골라 주세요.');
+      return;
+    }
+    const size = typeof asset.size === 'number' ? asset.size : 0;
+    if (size > MAX_ATTACHMENT_BYTES) {
+      Alert.alert('파일을 올릴 수 없어요', '파일은 20MB 이하여야 해요.');
+      return;
+    }
+    onChange(serializePickedAttachment({
+      uri: asset.uri,
+      name,
+      size,
+      mime: asset.mimeType ?? '',
+    }));
+  };
+
+  return (
+    <View style={s.fileRow}>
+      <Pressable
+        onPress={() => void pick()}
+        accessibilityRole="button"
+        accessibilityLabel={`${label} 파일 고르기`}
+        style={({ pressed }) => [s.choiceChip, pressed && s.pressed]}
+      >
+        <Text style={s.choiceText}>{picked ? '다른 파일' : '파일 고르기'}</Text>
+      </Pressable>
+      {picked ? (
+        <>
+          <Text style={s.fileName} numberOfLines={1}>
+            {picked.name}{picked.size > 0 ? ` · ${formatBytes(picked.size)}` : ''}
+          </Text>
+          <Pressable
+            onPress={() => onChange('')}
+            accessibilityRole="button"
+            accessibilityLabel="첨부 지우기"
+            style={({ pressed }) => [s.choiceChip, pressed && s.pressed]}
+          >
+            <Text style={s.choiceText}>지우기</Text>
+          </Pressable>
+        </>
+      ) : (
+        <Text style={s.fieldNote}>아직 고른 파일이 없어요.</Text>
+      )}
+    </View>
+  );
+}
+
 function FieldPreview({
   field,
   value,
@@ -561,6 +631,8 @@ function FieldPreview({
             );
           })}
         </View>
+      ) : field.kind === 'file' ? (
+        <FileField label={field.label} value={value} onChange={onChange} />
       ) : field.kind === 'choice' ? (
         <View style={s.choiceRow}>
           {choices.map((choice) => {
@@ -866,6 +938,8 @@ export function createStyles(c: Palette) {
       color: c.text,
     },
     inputMultiline: { minHeight: 96 },
+    fileRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flexWrap: 'wrap' },
+    fileName: { ...typography.footnote, color: c.text, flexShrink: 1 },
     fieldHelper: { ...typography.caption, color: c.secondaryText, lineHeight: 16 },
     fieldNote: { ...typography.footnote, color: c.secondaryText, lineHeight: 19, paddingVertical: 6 },
     formMessage: { ...typography.footnote, color: c.orangeOnSoft, lineHeight: 19 },

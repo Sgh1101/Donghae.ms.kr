@@ -9,6 +9,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 
 import { requireSupabase, supabase, type StudentNumber } from '../lib/supabase';
 import { sanitizeGrades } from '../utils/audience';
+import type { StoredSchoolFile } from './attachments';
 import { normalizeSourceUrl, readSourceLinkUrl, safeSourceUrl, sourceLinkPayload } from './newsletterSource';
 import { clearPendingRegistration, loadPendingRegistration } from './pendingRegistration';
 import type {
@@ -221,7 +222,8 @@ function toAttachments(value: unknown): NoticeAttachment[] {
     if (!name) return [];
     const format = record.format === 'HWP' ? 'HWP' : 'PDF';
     const sizeLabel = typeof record.sizeLabel === 'string' ? record.sizeLabel : '';
-    return [{ id: typeof record.id === 'string' ? record.id : `att-${index}`, name, format, sizeLabel }];
+    const path = typeof record.path === 'string' && record.path.length > 0 ? record.path : undefined;
+    return [{ id: typeof record.id === 'string' ? record.id : `att-${index}`, name, format, sizeLabel, path }];
   });
 }
 
@@ -438,12 +440,29 @@ export interface PendingStudentItem {
 }
 
 export interface PendingParentItem {
-  membershipId: string;
   profileId: string;
   name: string;
+  requestedClassId: string | null;
   classLabel: string;
-  relationship: string | null;
   requestedAt: string;
+}
+
+export interface ClassStudentOption {
+  profileId: string;
+  name: string;
+  classId: string;
+  classLabel: string;
+  studentSeq: number | null;
+}
+
+export interface OpenMessageReport {
+  id: string;
+  messageId: string;
+  reason: string;
+  detail: string | null;
+  createdAt: string;
+  body: string | null;
+  roomId: string | null;
 }
 
 /**
@@ -559,6 +578,152 @@ export async function decideStudentMembership(membershipId: string, approve: boo
     p_membership_id: membershipId,
     p_approve: approve,
   });
+  if (error) throw error;
+}
+
+function classLabelFromEmbed(
+  classes: { label: string | null; grade: number; class_no: number } | { label: string | null; grade: number; class_no: number }[] | null | undefined,
+): { idLabel: string } {
+  const row = Array.isArray(classes) ? classes[0] : classes;
+  if (!row) return { idLabel: '반 미지정' };
+  return { idLabel: row.label ?? `${row.grade}학년 ${row.class_no}반` };
+}
+
+/** 담임·교장·교감이 승인할 학부모. 자녀 연결 전이라 학생 목록과 따로 읽는다. */
+export async function fetchPendingParents(): Promise<PendingParentItem[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('profiles')
+    .select('id, display_name, requested_class_id, created_at, classes!profiles_requested_class_id_fkey(label, grade, class_no)')
+    .eq('role', 'parent')
+    .eq('status', 'pending')
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+
+  type Row = {
+    id: string;
+    display_name: string | null;
+    requested_class_id: string | null;
+    created_at: string;
+    classes?: { label: string | null; grade: number; class_no: number } | { label: string | null; grade: number; class_no: number }[] | null;
+  };
+  return ((data as unknown as Row[] | null) ?? []).map((row) => ({
+    profileId: row.id,
+    name: row.display_name ?? '이름 없음',
+    requestedClassId: row.requested_class_id,
+    classLabel: classLabelFromEmbed(row.classes).idLabel,
+    requestedAt: row.created_at,
+  }));
+}
+
+/** 자녀로 고를 수 있는, 승인된 학생 */
+export async function fetchApprovedClassStudents(): Promise<ClassStudentOption[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('memberships')
+    .select(
+      'class_id, profile_id, classes!memberships_class_id_fkey(label, grade, class_no), profiles!memberships_profile_id_fkey(display_name, student_seq, status, role)',
+    )
+    .eq('role', 'student')
+    .eq('status', 'approved');
+  if (error) throw error;
+
+  type Row = {
+    class_id: string | null;
+    profile_id: string;
+    classes?: { label: string | null; grade: number; class_no: number } | { label: string | null; grade: number; class_no: number }[] | null;
+    profiles?:
+      | { display_name: string | null; student_seq: number | null; status: ApprovalStatus; role: string }
+      | { display_name: string | null; student_seq: number | null; status: ApprovalStatus; role: string }[]
+      | null;
+  };
+  return ((data as unknown as Row[] | null) ?? []).flatMap((row) => {
+    if (!row.class_id) return [];
+    const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+    if (!profile || profile.role !== 'student' || profile.status !== 'approved') return [];
+    return [{
+      profileId: row.profile_id,
+      name: profile.display_name ?? '이름 없음',
+      classId: row.class_id,
+      classLabel: classLabelFromEmbed(row.classes).idLabel,
+      studentSeq: profile.student_seq,
+    }];
+  });
+}
+
+/** 학부모 승인/거절 — 0015 `approve_parent_link`. 함수가 없으면 화면이 안내만 한다. */
+export async function decideParentLink(input: {
+  parentId: string;
+  studentId: string | null;
+  approve: boolean;
+}): Promise<void> {
+  const client = requireSupabase();
+  const { error } = await client.rpc('approve_parent_link', {
+    p_parent_id: input.parentId,
+    p_student_id: input.studentId,
+    p_approve: input.approve,
+    p_relationship: '보호자',
+  });
+  if (!error) return;
+  const code = (error as { code?: string }).code ?? '';
+  const message = (error.message ?? '').toLowerCase();
+  if (code === 'PGRST202' || message.includes('could not find the function') || message.includes('approve_parent_link')) {
+    throw new Error('학부모 승인 함수가 아직 없어요. 0015를 적용한 뒤에 승인할 수 있어요.');
+  }
+  throw error;
+}
+
+/** 열린 메시지 신고. 반 신고는 지금 정책으로 보이고, 방 신고는 0014 적용 후 검토할 수 있다. */
+export async function fetchOpenMessageReports(): Promise<OpenMessageReport[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('message_reports')
+    .select('id, message_id, reason, detail, created_at, status, messages!message_reports_message_id_fkey(body, room_id, deleted_at)')
+    .eq('status', 'open')
+    .order('created_at', { ascending: false })
+    .limit(40);
+  if (error) throw error;
+
+  type MessageEmbed = { body: string | null; room_id: string | null; deleted_at: string | null };
+  type Row = {
+    id: string;
+    message_id: string;
+    reason: string;
+    detail: string | null;
+    created_at: string;
+    messages?: MessageEmbed | MessageEmbed[] | null;
+  };
+  return ((data as unknown as Row[] | null) ?? []).map((row) => {
+    const message = Array.isArray(row.messages) ? row.messages[0] : row.messages;
+    return {
+      id: row.id,
+      messageId: row.message_id,
+      reason: row.reason,
+      detail: row.detail,
+      createdAt: row.created_at,
+      body: message?.deleted_at ? null : (message?.body ?? null),
+      roomId: message?.room_id ?? null,
+    };
+  });
+}
+
+/** 신고 처리. hide면 글을 숨긴 뒤 resolved, 아니면 글은 두고 dismissed. */
+export async function resolveMessageReport(input: {
+  reportId: string;
+  messageId: string;
+  reviewerId: string;
+  hide: boolean;
+}): Promise<void> {
+  if (input.hide) await softDeleteMessage(input.messageId, input.reviewerId);
+  const client = requireSupabase();
+  const { error } = await client
+    .from('message_reports')
+    .update({
+      status: input.hide ? 'resolved' : 'dismissed',
+      reviewed_by: input.reviewerId,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq('id', input.reportId);
   if (error) throw error;
 }
 
@@ -1154,8 +1319,7 @@ export async function createNotice(input: {
   applyDeadline?: string | null;
   /** 0005 — 신청·제출 방법 한 줄 */
   applyMethod?: string | null;
-}): Promise<void> {
-  const client = requireSupabase();
+}): Promise<string | null> {
   const base = {
     school_id: input.schoolId,
     class_id: input.classId,
@@ -1177,14 +1341,15 @@ export async function createNotice(input: {
 
   // 0005(대상 학년·신청 마감)가 적용된 서버를 먼저 시도하고,
   // 이전 서버(없는 컬럼)에서는 기본 컬럼만으로 등록한다.
-  const first = await client.from('notices').insert(extended);
-  if (!first.error) return;
+  const first = await insertRowId('notices', extended);
+  if (!first.error) return first.id;
   if (!isUnknownColumnErrorAmong(first.error, ['target_grades', 'apply_deadline', 'apply_method'])) {
     throw first.error;
   }
 
-  const { error } = await client.from('notices').insert(base);
-  if (error) throw error;
+  const second = await insertRowId('notices', base);
+  if (second.error) throw second.error;
+  return second.id;
 }
 
 export async function createNewsletter(input: {
@@ -1203,8 +1368,7 @@ export async function createNewsletter(input: {
   responseKind?: '동의' | '제출' | null;
   /** 0006 — 회신·제출 기한 (YYYY-MM-DD) */
   responseDeadline?: string | null;
-}): Promise<void> {
-  const client = requireSupabase();
+}): Promise<string | null> {
   const sourceUrl = normalizeSourceUrl(input.sourceUrl);
   const base = {
     school_id: input.schoolId,
@@ -1246,15 +1410,45 @@ export async function createNewsletter(input: {
 
   let lastError: { code?: string; message?: string; details?: string | null } | null = null;
   for (const payload of candidates) {
-    const { error } = await client.from('newsletters').insert(payload);
-    if (!error) return;
-    lastError = error;
+    const result = await insertRowId('newsletters', payload);
+    if (!result.error) return result.id;
+    lastError = result.error;
     // 없는 컬럼이 아니라 다른 오류(권한·형식)면 바로 알린다.
-    if (!isUnknownColumnErrorAmong(error, ['target_grades', 'requires_response', 'response_kind', 'response_deadline', 'source_url'])) {
-      throw error;
+    if (!isUnknownColumnErrorAmong(result.error, ['target_grades', 'requires_response', 'response_kind', 'response_deadline', 'source_url'])) {
+      throw result.error;
     }
   }
   if (lastError) throw lastError;
+  return null;
+}
+
+async function insertRowId(
+  table: 'notices' | 'newsletters',
+  payload: Record<string, unknown>,
+): Promise<{ id: string | null; error: { code?: string; message?: string; details?: string | null } | null }> {
+  const client = requireSupabase();
+  const result = await client.from(table).insert(payload).select('id').maybeSingle();
+  if (result.error) return { id: null, error: result.error };
+  const id = (result.data as { id?: string } | null)?.id;
+  return { id: typeof id === 'string' ? id : null, error: null };
+}
+
+async function appendAttachment(table: 'notices' | 'newsletters', rowId: string, file: StoredSchoolFile): Promise<void> {
+  const client = requireSupabase();
+  const current = await client.from(table).select('attachments').eq('id', rowId).maybeSingle();
+  if (current.error) throw current.error;
+  const existing = (current.data as { attachments?: unknown } | null)?.attachments;
+  const next = [...(Array.isArray(existing) ? existing : []), file];
+  const updated = await client.from(table).update({ attachments: next }).eq('id', rowId);
+  if (updated.error) throw updated.error;
+}
+
+export async function appendNoticeAttachment(noticeId: string, file: StoredSchoolFile): Promise<void> {
+  await appendAttachment('notices', noticeId, file);
+}
+
+export async function appendNewsletterAttachment(newsletterId: string, file: StoredSchoolFile): Promise<void> {
+  await appendAttachment('newsletters', newsletterId, file);
 }
 
 export async function createAssessment(input: {
@@ -1623,7 +1817,11 @@ export async function fetchStudentChecklist(
   });
 }
 
-/** 제출 체크 토글 — (assessment_id, student_id) 한 행을 upsert 한다 */
+/**
+ * 제출 체크 토글.
+ * 0015 이후 UPDATE는 status·note·submitted_at만 된다.
+ * 이미 있는 행은 그 칸만 고치고, 없을 때만 class_id를 넣어 새로 만든다.
+ */
 export async function setSubmissionChecked(input: {
   classId: string;
   assessmentId: string;
@@ -1631,17 +1829,33 @@ export async function setSubmissionChecked(input: {
   checked: boolean;
 }): Promise<void> {
   const client = requireSupabase();
-  const { error } = await client.from('submissions').upsert(
-    {
-      class_id: input.classId,
-      assessment_id: input.assessmentId,
-      student_id: input.studentId,
-      status: input.checked ? 'submitted' : 'pending',
-      submitted_at: input.checked ? new Date().toISOString() : null,
-    },
-    { onConflict: 'assessment_id,student_id' },
-  );
-  if (error) throw error;
+  const status = input.checked ? 'submitted' : 'pending';
+  const submittedAt = input.checked ? new Date().toISOString() : null;
+  const updated = await client
+    .from('submissions')
+    .update({ status, submitted_at: submittedAt })
+    .eq('assessment_id', input.assessmentId)
+    .eq('student_id', input.studentId)
+    .select('id');
+  if (updated.error) throw updated.error;
+  if ((updated.data ?? []).length > 0) return;
+
+  const inserted = await client.from('submissions').insert({
+    class_id: input.classId,
+    assessment_id: input.assessmentId,
+    student_id: input.studentId,
+    status,
+    submitted_at: submittedAt,
+  });
+  if (!inserted.error) return;
+  if (inserted.error.code !== '23505') throw inserted.error;
+
+  const retry = await client
+    .from('submissions')
+    .update({ status, submitted_at: submittedAt })
+    .eq('assessment_id', input.assessmentId)
+    .eq('student_id', input.studentId);
+  if (retry.error) throw retry.error;
 }
 
 /* ------------------------------------------------------------------ *
