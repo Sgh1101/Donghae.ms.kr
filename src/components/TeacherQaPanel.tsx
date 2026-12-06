@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 
 import Pill from './Pill';
 import type { TeacherQaStore } from '../data/useTeacherQa';
+import { describeSupabaseError } from '../lib/supabase';
 import type { QaItem } from '../types';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 
@@ -58,7 +59,7 @@ export default function TeacherQaPanel({
       setEditingId(null);
       setDraft('');
     } catch (error) {
-      setRowError(error instanceof Error ? error.message : '답변을 저장하지 못했어요.');
+      setRowError(describeSupabaseError(error));
     } finally {
       setBusy(false);
     }
@@ -71,7 +72,7 @@ export default function TeacherQaPanel({
       await qa.clearAnswer(item.id);
       setNotice('답변을 지웠어요. 질문은 그대로 남아 있어요.');
     } catch (error) {
-      setRowError(error instanceof Error ? error.message : '답변을 지우지 못했어요.');
+      setRowError(describeSupabaseError(error));
     } finally {
       setBusy(false);
       setConfirmClearId(null);

@@ -170,6 +170,13 @@ export function describeSupabaseError(error: unknown): string {
   if (message.includes('rate limit') || message.includes('too many requests')) {
     return '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.';
   }
+  // 우리가 SQL 트리거에서 한국어로 올린 공지 Q&A 거절 사유는 그대로 보여 준다.
+  // 42501로 내려오므로, 아래 일반 RLS 문장보다 먼저 돌려줘야 한다.
+  // '질문'만 보면 '답변 작성자는 본인이어야 합니다.'가 일반 안내로 바뀐다.
+  const rawMessage = e.message ?? '';
+  if ((rawMessage.includes('질문') || rawMessage.includes('답변')) && /[가-힣]/.test(rawMessage)) {
+    return rawMessage;
+  }
   if (message.includes('failed to fetch') || message.includes('network request failed')) {
     return '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.';
   }

@@ -1,7 +1,7 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-07 · 그록(main의 Q&A 답변·반 선택지를 유지하고 `0014`를 합침. 학부모 승인·제출물 잠금 `0015`, 첨부 `0016`, 신고함, 출시 체크리스트까지 코드. 실DB 미적용·머지 전)**
+> 마지막 갱신: **2026-12-07 · 그록(main `#46`의 Q&A 거절 문구 표시를 이 브랜치에 합침. `0014`~`0016`·신고함·출시 체크리스트는 저장소만. 실DB 미적용·PR #45는 머지하지 않음)**
 
 > 📘 **새로 합류하는 개발자·에이전트는 [`docs/HANDOFF.md`](./docs/HANDOFF.md)를 먼저 읽으세요** — 화면 3종·DB `0001`~`0012`(실DB)와 `0013`~`0016`(저장소만)·권한·폴백 규칙·임시 패키지 ID 변경 지침·남은 일이 한 문서에 정리되어 있습니다. 사람이 할 일은 [`docs/LAUNCH.md`](./docs/LAUNCH.md).
 
@@ -40,6 +40,7 @@
 | 2026-12-07 | 학생이 자기 제출물의 `class_id`·`assessment_id`를 바꿀 수 있다 | 코드만 | `0015`. UPDATE는 `status`·`note`·`submitted_at`만. 트리거가 반·평가·학생을 고정. 앱 체크는 있는 행을 그 칸만 고친다. **실DB 미적용** |
 | 2026-12-07 | 공지·가정통신문 첨부가 샘플 안내만 있고 파일을 열 수 없다 | 코드만 | `0016` 비공개 버킷 `school-attachments` + 교사 업로드·120초 서명 주소. 버킷이 없으면 한국어 안내. 경로 없는 샘플은 기존 알림. **실DB 미적용** |
 | 2026-12-07 | 교사가 반 톡 신고를 모아 보고 숨길 화면이 없다 | 배포 전 | 승인 화면에 열린 `message_reports`. 숨기기·반려. 반 신고는 지금 정책으로 동작. 방 글 숨김은 `0014` 적용 후. 머지·재배포 전 |
+| 2026-12-07 | Q&A 트리거 한국어 사유가 `42501` 일반 안내로 덮이거나, `답변`만 있는 문장은 매퍼를 통과하지 못한다 | 배포 전 | `describeSupabaseError`가 `질문` 또는 `답변`이 들어간 한글 원문을 그대로 보여 준다. 교사 답변 화면도 같은 매퍼를 탄다. `0013` 실DB 미적용. 머지·재배포 전 |
 
 ## 그록 CLI 다음 작업 추천 (고난도·후속 과제)
 
@@ -444,6 +445,7 @@
 | 2026-12-06 | 그록 | **이슈 #41 공지 Q&A**(`0013_notice_questions.sql`): 우리 반 질문을 서버 표로 연결. 작성자는 본문·자기 숨김만, 반·작성자 변경과 답변 위조는 컬럼 권한·RLS·트리거가 거절. 신고는 `notice_question_reports`, 차단은 `user_blocks`. 로그인 승인 반은 샘플을 치우고, 표가 없으면 빈 목록. 추천안의 공지별 스레드(`notice_id`)·비공개·답변 작성 화면은 넣지 않음. 핸드오프의 개인톡 `proposed-0013`은 저장소 번호 `0014`로 미룬다. 실DB 미적용. NEIS·EAS는 키와 로그인이 없어 착수하지 않음. `npx tsc --noEmit` 0건, `npx expo export --platform web`·`android` 통과 | Phase 3 |
 | 2026-12-07 | 치즈 | **PR #43 리뷰·머지**(`feat/notice-questions` → `main` `3fc44ac`): 컬럼 GRANT·RLS·트리거 3중 방어, `answer`·`answered_by`·`answered_at` CHECK, INSERT의 `school_id`·`author_id` 고정을 확인. `tsc` 0건 · web/android export · pglast 39문장 파싱 통과. 리뷰 코멘트(잘한 점 7·빈틈 8)를 PR #43과 `docs/FEEDBACK.md`에 남김. 실DB 미적용 | Phase 3 |
 | 2026-12-07 | 치즈 | **교사·관리자 공지 Q&A 답변 화면**: `TeacherQaPanel`(답변 달기·고치기·지우기, 답변 대기/완료 수, 반 이름·작성자·시각, 2000자 카운터), `useTeacherQa`(담당 반=승인 소속, 교장·교감=학교 전체, 표 없음/권한 오류 분리), `/teacher` 세그먼트 `질문 답변` 탭, `/admin` 메뉴 `질문 답변`, 홈 `Q&A 질문` 통계를 실제 대기 수로. `supabaseRepo`에 `fetchTeacherQuestions`·`answerNoticeQuestion`·`clearNoticeQuestionAnswer`. 미리보기는 샘플 3건 | Phase 3 |
-| 2026-12-07 | 치즈 | **교사 작성 폼 반 선택지 실DB 연결 + 답변 빈틈 보강**: `FormPreview`의 `choiceSets`로 서버 모드에서 실제 `classes` 이름을 `target`·`class` 선택지에 연결(교장·교감은 `학교 전체` 포함, 담당 반 없으면 안내 문구), 시험범위·시간표 폼에 `반` 선택 칸 추가, `pickClass`가 이름 불일치 시 `classes[0]`으로 떨어뜨리지 않고 오류. `0013` 트리거에 ① 남의 질문 본문 수정 거절 ② 답변 뒤 본문 수정 거절 ③ `auth.uid()` null(service_role·psql) 통과 추가 — **같은 파일에서 수정, 실DB 미적용 상태**. `tsc` 0건 · web/android export · pglast 38문장 · 390×844·1440×900 스크린샷 | Phase 3 |
+| 2026-12-07 | 치즈 | **교사 작성 폼 반 선택지 실DB 연결 + 답변 빈틈 보강**: `FormPreview`의 `choiceSets`로 서버 모드에서 실제 `classes` 이름을 `target`·`class` 선택지에 연결(교장·교감은 `학교 전체` 포함, 담당 반 없으면 안내 문구), 시험범위·시간표 폼에 `반` 선택 칸 추가, `pickClass`가 이름 불일치 시 `classes[0]`으로 떨어뜨리지 않고 오류. `0013` 트리거에 ① 남의 질문 본문 수정 거절 ② 답변 뒤 본문 수정 거절 ③ `auth.uid()` null(service_role·psql) 통과 추가 — **같은 파일에서 수정, 실DB 미적용 상태**. `tsc` 0건 · web/android export · pglast 38문장 · 390×844·1440×900 스크린샷. 트리거의 한국어 거절 사유가 화면에 그대로 보이도록 `describeSupabaseError` 보강(42501이면 RLS 안내로 덮이던 문제, PR #46) | Phase 3 |
 | 2026-12-07 | 그록 | **채팅·학년 권한 `0014`를 main과 합침**: 개인톡·단톡방·학년·1:1. 치즈의 Q&A 답변 화면과 `choiceSets`는 유지(이전 브랜치 diff가 그 화면을 지우던 것을 버림). **실DB 미적용**, 머지하지 않음 | Phase 3 |
-| 2026-12-07 | 그록 | **출시 직전 코드**: `0015` 학부모 승인·자녀 연결·제출물 신원 고정, `0016` 첨부 버킷, 교사 파일 고르기·서명 주소, 승인 화면 신고함, `docs/LAUNCH.md`(SQL·이메일 확인·NEIS 문안·Play·EAS·개인정보 책임자·Vercel). `npx tsc --noEmit` 0건, `npx expo export` web 2.3MB·android 3.9MB. pglast 없음. 푸시·NEIS 신청·EAS 로그인·실DB 적용·스토어 제출·브라우저 확인은 하지 않음 | Phase 3 |
+| 2026-12-07 | 그록 | **출시 직전 코드**: `0015` 학부모 승인·자녀 연결·제출물 신원 고정, `0016` 첨부 버킷, 교사 파일 고르기·서명 주소, 승인 화면 신고함, `docs/LAUNCH.md`(SQL·이메일 확인·NEIS 문안·Play·EAS·개인정보 책임자·Vercel). `npx tsc --noEmit` 0건, `npx expo export` web 2.3MB·android 3.9MB(이 숫자는 `#46` 병합 전 `ca5e29a`). pglast 없음. 푸시·NEIS 신청·EAS 로그인·실DB 적용·스토어 제출·브라우저 확인은 하지 않음 | Phase 3 |
+| 2026-12-07 | 그록 | **main `#46` 병합**: `describeSupabaseError`의 Q&A 원문 표시를 이 브랜치에 합쳤다. `답변`만 있는 거절 문장(`답변 작성자는 본인이어야 합니다.` 등)도 통과시키고, 교사 답변 화면의 저장·지우기 오류도 같은 매퍼를 타게 했다. `0014`~`0016`은 그대로 저장소만. **실DB 미적용. PR #45는 머지하지 않음** | Phase 3 |
