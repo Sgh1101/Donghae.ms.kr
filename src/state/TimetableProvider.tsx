@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
+import { PERIOD_TIMES, gradeFromClassLabel } from '../data/bellSchedule';
 import { createNeisAdapter } from '../data/neisAdapter';
-import { gradeFromClassLabel } from '../data/bellSchedule';
 import { sampleDayPeriodOverrides, sampleTimetable, sampleTimetableOverrides } from '../data/sample';
 import {
   deleteTimetableOverride,
@@ -23,11 +23,23 @@ import { useAuth } from './AuthProvider';
 /**
  * 시간표 상태 저장소
  *
- * - NEIS 인증키가 있으면 이번 주 정규 시간표를 받아 온다. (없으면 샘플)
- * - Supabase에 로그인해 있으면 관리자 변경(`timetable_overrides`)을 서버에서 읽고,
- *   `addOverride`/`removeOverride`가 서버에 저장된다. Realtime으로 다른 기기 변경도 즉시 반영.
- * - 로그인 전·미설정이면 기존처럼 샘플 4건 + 메모리 상태로 동작한다.
+ * - 로그인 전(미리보기): 샘플 2학년 1반 시간표와 샘플 변경을 보여 준다.
+ * - 로그인 후: 내 학년·반만 조회한다. NEIS가 실제 과목을 돌려주기 전에는 빈 시간표다.
+ *   샘플 과목표와 샘플 교시 수(시험일 `verified`)는 붙이지 않는다.
+ * - 관리자 변경(`timetable_overrides`)은 로그인한 반만 읽고 쓴다.
  */
+
+const EMPTY_DAY_OVERRIDES: DayPeriodOverride[] = [];
+
+function emptyTimetable(classLabel: string, schoolName: string): ClassTimetable {
+  return {
+    schoolName,
+    classLabel,
+    semesterLabel: sampleTimetable.semesterLabel,
+    periods: PERIOD_TIMES,
+    slots: [],
+  };
+}
 
 export interface TimetableOverrideInput {
   date: string;
@@ -49,8 +61,8 @@ interface TimetableContextValue {
   overrides: TimetableOverride[];
   /** 날짜별 교시 수(학사일정·교사 입력). 지금은 샘플 — Phase 3에서 서버 `day_period_overrides` */
   dayOverrides: DayPeriodOverride[];
-  /** 내 학년 — 학년별로 교시 수가 다른 날에 적용 */
-  grade: number;
+  /** 내 학년 — 학년별로 교시 수가 다른 날에 적용. 로그인 전 반이 없으면 null */
+  grade: number | null;
   /** 서버 저장이 켜져 있는지 (로그인 + 반 소속) */
   serverBacked: boolean;
   /** 서버 저장·조회 오류 안내 */
@@ -66,48 +78,81 @@ const TimetableContext = createContext<TimetableContextValue | null>(null);
 
 export function TimetableProvider({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
+  const useSample = !auth.serverMode;
   const [timetable, setTimetable] = useState<ClassTimetable>(() => sampleTimetable);
   const [overrides, setOverrides] = useState<TimetableOverride[]>(() => sampleTimetableOverrides);
-  const [dayOverrides] = useState<DayPeriodOverride[]>(() => sampleDayPeriodOverrides);
   const [syncError, setSyncError] = useState<string | null>(null);
   const sequence = useRef(0);
 
   const serverBacked = auth.serverMode && Boolean(auth.classId);
   const classId = auth.classId;
   const userId = auth.userId;
+  const dayOverrides = useSample ? sampleDayPeriodOverrides : EMPTY_DAY_OVERRIDES;
+
+  const serverShell = useCallback(
+    () =>
+      emptyTimetable(
+        auth.classLabel ?? '내 반',
+        auth.school?.name ?? sampleTimetable.schoolName,
+      ),
+    [auth.classLabel, auth.school?.name],
+  );
+
+  // 로그인하면 샘플 과목표를 바로 치운다. 로그아웃하면 미리보기 샘플로 돌아간다.
+  useEffect(() => {
+    if (useSample) {
+      setTimetable(sampleTimetable);
+      return;
+    }
+    setTimetable(serverShell());
+  }, [useSample, serverShell]);
 
   /**
    * NEIS 인증키가 있으면 이번 주 정규 시간표를 받아 온다.
-   * 없거나 실패하면 샘플 시간표를 그대로 쓴다 (어댑터가 fallback을 돌려준다).
+   * 로그인 상태에서는 내 학년·반만 요청하고, 모의 응답(샘플 2학년 1반)은 버린다.
    */
   useEffect(() => {
     const adapter = createNeisAdapter();
     if (!adapter.configured) return undefined;
+    if (auth.serverMode && !auth.classRow) return undefined;
+
+    const grade = auth.serverMode ? auth.classRow?.grade : 2;
+    const classNo = auth.serverMode ? auth.classRow?.class_no : 1;
+    if (grade == null || classNo == null) return undefined;
+
+    const classLabel = auth.serverMode
+      ? (auth.classLabel ?? `${grade}학년 ${classNo}반`)
+      : sampleTimetable.classLabel;
+    const schoolName = auth.school?.name ?? sampleTimetable.schoolName;
 
     let cancelled = false;
     const monday = schoolWeekStart(new Date());
     adapter
       .classTimetable({
-        grade: 2,
-        classNm: '1',
-        classLabel: sampleTimetable.classLabel,
+        grade,
+        classNm: String(classNo),
+        classLabel,
         semesterLabel: sampleTimetable.semesterLabel,
+        schoolName,
         fromDate: toISODate(monday),
         toDate: toISODate(addDays(monday, 4)),
       })
       .then((result) => {
-        if (!cancelled && result.source === 'neis' && result.data.slots.length > 0) {
+        if (cancelled) return;
+        if (result.source === 'neis' && result.data.slots.length > 0) {
           setTimetable(result.data);
+          return;
         }
+        if (auth.serverMode) setTimetable(emptyTimetable(classLabel, schoolName));
       })
       .catch(() => {
-        // 어댑터가 이미 mock으로 대체하므로 화면은 샘플 시간표를 계속 보여 준다.
+        if (!cancelled && auth.serverMode) setTimetable(emptyTimetable(classLabel, schoolName));
       });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [auth.serverMode, auth.classRow, auth.classLabel, auth.school?.name]);
 
   const loadOverrides = useCallback(async () => {
     if (!serverBacked) return;
@@ -115,24 +160,29 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
     const from = toISODate(addDays(monday, -7));
     const to = toISODate(addDays(monday, 13));
     try {
-      const rows = await fetchTimetableOverrides(from, to, timetable);
+      const rows = await fetchTimetableOverrides(from, to, timetable, classId);
       setOverrides(rows);
       setSyncError(null);
     } catch (error) {
       setSyncError(describeSupabaseError(error));
     }
-  }, [serverBacked, timetable]);
+  }, [serverBacked, timetable, classId]);
 
-  // 서버 모드로 바뀌면 샘플을 지우고 서버 값으로 채운다. 로그아웃하면 샘플로 돌아간다.
+  // 서버 모드로 바뀌면 샘플 변경을 지우고 내 반 값만 채운다. 로그아웃하면 샘플로 돌아간다.
   useEffect(() => {
     if (serverBacked) {
       setOverrides([]);
       void loadOverrides();
-    } else {
+      return;
+    }
+    if (!auth.serverMode) {
       setOverrides(sampleTimetableOverrides);
       setSyncError(null);
+      return;
     }
-  }, [serverBacked, auth.userId, auth.classId, loadOverrides]);
+    setOverrides([]);
+    setSyncError(null);
+  }, [serverBacked, auth.serverMode, auth.userId, auth.classId, loadOverrides]);
 
   // Realtime — 다른 기기(교무실 PC)에서 등록한 변경이 학생 앱에 바로 반영된다.
   useEffect(() => {
@@ -241,7 +291,7 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
       timetable,
       overrides,
       dayOverrides,
-      grade: gradeFromClassLabel(auth.classLabel ?? timetable.classLabel),
+      grade: auth.serverMode ? (auth.classRow?.grade ?? null) : gradeFromClassLabel(timetable.classLabel),
       serverBacked,
       syncError,
       addOverride,
@@ -252,7 +302,8 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
       timetable,
       overrides,
       dayOverrides,
-      auth.classLabel,
+      auth.serverMode,
+      auth.classRow,
       serverBacked,
       syncError,
       addOverride,

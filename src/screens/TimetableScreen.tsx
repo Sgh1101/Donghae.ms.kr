@@ -182,6 +182,11 @@ export default function TimetableScreen() {
     <Screen title="시간표" subtitle={`${timetable.classLabel} · ${timetable.semesterLabel}`}>
       <ConnectionBadge compact />
       {syncError ? <Text style={styles.syncError}>{syncError}</Text> : null}
+      {timetable.slots.length === 0 ? (
+        <Text style={styles.emptyNote}>
+          정규 시간표는 NEIS 연결 후 채워져요. 지금은 교시 시각과 선생님이 등록한 변경만 보여요.
+        </Text>
+      ) : null}
       <DayPlanBanner plan={banner.plan} label={banner.label} />
       <TodayCard today={today} now={now} nextDay={nextDay} />
 
@@ -766,6 +771,7 @@ function InfoRow({
 function createStyles(c: Palette) {
   return StyleSheet.create({
     syncError: { ...typography.caption, color: c.red, lineHeight: 18 },
+    emptyNote: { ...typography.caption, color: c.secondaryText, lineHeight: 18 },
     /* 오늘 카드 */
     hero: {
       marginTop: spacing.sm,

@@ -755,13 +755,16 @@ export async function fetchTimetableOverrides(
   from: string,
   to: string,
   timetable?: ClassTimetable,
+  classId?: string | null,
 ): Promise<TimetableOverride[]> {
   const client = requireSupabase();
-  const { data, error } = await client
+  let query = client
     .from('timetable_overrides')
     .select('*')
     .gte('date', from)
-    .lte('date', to)
+    .lte('date', to);
+  if (classId) query = query.eq('class_id', classId);
+  const { data, error } = await query
     .order('date', { ascending: true })
     .order('period', { ascending: true });
   if (error) throw error;

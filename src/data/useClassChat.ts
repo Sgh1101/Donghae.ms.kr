@@ -21,6 +21,13 @@ import { describeSupabaseError } from '../lib/supabase';
 import type { ChatMessage } from '../types';
 import { useAuth } from '../state/AuthProvider';
 
+const MODERATOR_ROLES = new Set([
+  'principal',
+  'vice_principal',
+  'homeroom_teacher',
+  'subject_teacher',
+]);
+
 /** 서버 message_reports.reason 체크 제약에 맞춘다 (화면 표기는 '욕설·비방') */
 const REPORT_REASON_TO_DB: Record<string, string> = {
   '욕설·비방': '욕설·비하',
@@ -121,10 +128,13 @@ export function useClassChat(): ClassChatValue {
   const remove = useCallback(
     async (id: string) => {
       if (!userId) return;
+      if (!auth.isApproved || !auth.role || !MODERATOR_ROLES.has(auth.role)) {
+        throw new Error('메시지 삭제는 담당 선생님만 할 수 있어요.');
+      }
       await softDeleteMessage(id, userId);
       setMessages((previous) => previous.filter((message) => message.id !== id));
     },
-    [userId],
+    [auth.isApproved, auth.role, userId],
   );
 
   const report = useCallback(

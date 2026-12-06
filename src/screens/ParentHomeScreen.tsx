@@ -60,7 +60,7 @@ export default function ParentHomeScreen() {
         .filter((newsletter) => {
           if (!newsletter.requiresResponse) return false;
           const grades = targetGradesOf(newsletter);
-          return grades.length === 0 || grades.includes(grade);
+          return grades.length === 0 || grade == null || grades.includes(grade);
         })
         .map((newsletter) => ({
           newsletter,
@@ -82,7 +82,7 @@ export default function ParentHomeScreen() {
         .filter((notice) => {
           if (!notice.applyDeadline || daysUntilDate(notice.applyDeadline, now) < 0) return false;
           const grades = targetGradesOf(notice);
-          return grades.length === 0 || grades.includes(grade);
+          return grades.length === 0 || grade == null || grades.includes(grade);
         })
         .sort((a, b) => (a.applyDeadline ?? '').localeCompare(b.applyDeadline ?? '')),
     [notices, grade, now.getDate(), now.getMonth(), now.getFullYear()],

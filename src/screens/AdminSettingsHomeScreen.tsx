@@ -21,6 +21,8 @@ import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { schoolProfile } from '../data/sample';
 import { useViewMode } from '../data/useViewMode';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { useAuth } from '../state/AuthProvider';
 import { useTimetable } from '../state/TimetableProvider';
 import type { AdminStackParamList } from '../navigation/AdminStackTypes';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
@@ -60,6 +62,7 @@ export default function AdminSettingsHomeScreen() {
   const styles = useMemo(() => createStyles(c), [c]);
   const [adminCode, setAdminCode] = useState('');
   const view = useViewMode();
+  const auth = useAuth();
   const [notify, setNotify] = useState<Record<NotifyKey, boolean>>({
     meal: true,
     assignment: true,
@@ -184,22 +187,31 @@ export default function AdminSettingsHomeScreen() {
             ? '학급 단톡(반 톡)을 숨기고 학교 공지 · 가정통신문 동의/제출 · 급식 · 시험 D-day를 보여 줘요.'
             : '우리 학교 · 시간표 · 우리 반 · 반 톡을 모두 보여 줘요.'}
         </Text>
-        <View style={styles.viewModeSegment}>
-          <ChoiceChip label="학생 화면" selected={!view.isParent} onPress={() => view.setMode('student')} />
-          <ChoiceChip label="학부모 화면" selected={view.isParent} onPress={() => view.setMode('parent')} />
-        </View>
+        {view.fixedByAccount ? null : (
+          <View style={styles.viewModeSegment}>
+            <ChoiceChip label="학생 화면" selected={!view.isParent} onPress={() => view.setMode('student')} />
+            <ChoiceChip label="학부모 화면" selected={view.isParent} onPress={() => view.setMode('parent')} />
+          </View>
+        )}
         <Text style={styles.viewModeNote}>
-          {view.fixedByAccount
+          {view.lockReason === 'parent'
             ? '학부모 계정으로 로그인해서 항상 학부모 화면이에요.'
-            : '학부모 계정으로 가입하면 승인 후 자동으로 학부모 화면으로 열려요. 지금은 미리보기 전환이에요.'}
+            : view.lockReason === 'student'
+              ? '학생 계정으로 로그인해서 항상 학생 화면이에요.'
+              : '학부모 계정으로 가입하면 승인 후 자동으로 학부모 화면으로 열려요. 지금은 미리보기 전환이에요.'}
         </Text>
       </Card>
 
-      {/* 선생님 개인톡 상담 시간 (근무시간 외 자동 안내) */}
-      <SectionHeader title="선생님 개인톡" caption="상담 가능 시간 · 근무시간 외 자동 안내" />
-      <OfficeHoursCard />
+      {/* 선생님 개인톡 — 로그인 뒤에는 아직 서버 방이 없어 미리보기에서만 보여 준다 */}
+      {auth.serverMode ? null : (
+        <>
+          <SectionHeader title="선생님 개인톡" caption="상담 가능 시간 · 근무시간 외 자동 안내" />
+          <OfficeHoursCard />
+        </>
+      )}
 
-      {/* 관리자 모드 */}
+      {/* 관리자 코드는 서버가 없을 때의 미리보기. 연결된 뒤에는 교사 로그인을 쓴다. */}
+      {isSupabaseConfigured ? null : (
       <Card style={styles.adminCard}>
         <View style={styles.adminHeader}>
           <View style={styles.adminIcon}>
@@ -234,36 +246,51 @@ export default function AdminSettingsHomeScreen() {
           </Pressable>
         </View>
       </Card>
+      )}
 
-      {/* 콘텐츠 등록 (관리자) */}
-      <SectionHeader title="콘텐츠 등록" caption="관리자 모드에서 사용" />
-      <Card>
-        <ListRow
-          title="학교 공지 올리기"
-          subtitle="전체 학생에게 보이는 공지"
-          showChevron
-          onPress={() => showComingSoon('학교 공지 올리기')}
-        />
-        <ListRow
-          title="반 공지 · 수행평가 올리기"
-          subtitle="우리 반 학생에게만 보이는 공지"
-          showChevron
-          onPress={() => showComingSoon('반 공지 올리기')}
-        />
-        <ListRow
-          title="교장 선생님 말씀 등록"
-          subtitle="우리 학교 탭 상단 카드"
-          showChevron
-          onPress={() => showComingSoon('교장 선생님 말씀 등록')}
-        />
-        <ListRow
-          title="제출물 사진 · 제출 현황"
-          subtitle="제출 종이 체크리스트와 연동"
-          showChevron
-          isLast
-          onPress={() => showComingSoon('제출물 관리')}
-        />
-      </Card>
+      {isSupabaseConfigured ? (
+        <>
+          <SectionHeader title="공지 올리기" caption="선생님 화면" />
+          <Card>
+            <ListRow
+              title="선생님 화면에서 올려요"
+              subtitle="학교 공지·반 공지·수행평가는 /teacher 와 /admin 에서 등록해요."
+              isLast
+            />
+          </Card>
+        </>
+      ) : (
+        <>
+          <SectionHeader title="콘텐츠 등록" caption="관리자 모드에서 사용" />
+          <Card>
+            <ListRow
+              title="학교 공지 올리기"
+              subtitle="전체 학생에게 보이는 공지"
+              showChevron
+              onPress={() => showComingSoon('학교 공지 올리기')}
+            />
+            <ListRow
+              title="반 공지 · 수행평가 올리기"
+              subtitle="우리 반 학생에게만 보이는 공지"
+              showChevron
+              onPress={() => showComingSoon('반 공지 올리기')}
+            />
+            <ListRow
+              title="교장 선생님 말씀 등록"
+              subtitle="우리 학교 탭 상단 카드"
+              showChevron
+              onPress={() => showComingSoon('교장 선생님 말씀 등록')}
+            />
+            <ListRow
+              title="제출물 사진 · 제출 현황"
+              subtitle="제출 종이 체크리스트와 연동"
+              showChevron
+              isLast
+              onPress={() => showComingSoon('제출물 관리')}
+            />
+          </Card>
+        </>
+      )}
 
       {/* 시간표 변경 (임시시간표) */}
       <SectionHeader
@@ -496,8 +523,12 @@ export default function AdminSettingsHomeScreen() {
       </Card>
 
       <Text style={styles.footer}>
-        동해온 (Donghae On) · {schoolProfile.name} {schoolProfile.classLabel} 프로젝트{'\n'}
-        화면의 모든 데이터는 샘플입니다.
+        동해온 (Donghae On) · {schoolProfile.name}
+        {auth.classLabel ? ` · ${auth.classLabel}` : ` ${schoolProfile.classLabel} 프로젝트`}
+        {'\n'}
+        {auth.serverMode
+          ? '로그인한 반의 서버 데이터를 보여 줘요. 시간표 과목은 NEIS 연결 후 채워져요.'
+          : '로그인 전 화면의 데이터는 샘플입니다.'}
       </Text>
     </Screen>
   );

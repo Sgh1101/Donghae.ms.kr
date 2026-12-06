@@ -134,11 +134,10 @@ export default function ChatScreen() {
   );
   const [teacherPickerOpen, setTeacherPickerOpen] = useState(false);
 
-  /** 방 목록 — 서버에 내가 참여한 단톡방이 있으면 그것을, 없으면 샘플 방을 쓴다 */
+  /** 방 목록 — 서버에 연결됐으면 내가 참여한 방만, 미로그인 미리보기에서만 샘플 방을 쓴다 */
   const roomList: ChatRoom[] = useMemo(() => {
     const classRoom = CHAT_ROOMS[0];
-    const serverRooms = directory.enabled ? directory.rooms : [];
-    return [classRoom, ...(serverRooms.length > 0 ? serverRooms : CHAT_ROOMS.slice(1))];
+    return [classRoom, ...(directory.enabled ? directory.rooms : CHAT_ROOMS.slice(1))];
   }, [directory.enabled, directory.rooms]);
 
   /** 개인톡 상대 — 서버 모드에서는 우리 반 담임·이미 대화한 선생님만 나온다 */
@@ -176,7 +175,9 @@ export default function ChatScreen() {
         ? directChat.messages
         : isRoomRoom && roomChat.enabled
           ? roomChat.messages
-          : threads[activeRoom.id] ?? [];
+          : auth.serverMode
+            ? [] // 로그인 상태에서는 샘플 대화를 대신 보여 주지 않는다
+            : threads[activeRoom.id] ?? [];
   const setMessages = useCallback<React.Dispatch<React.SetStateAction<ChatMessage[]>>>(
     (updater) => {
       if (isClassRoom && chat.enabled) {
@@ -213,6 +214,18 @@ export default function ChatScreen() {
   const [draft, setDraft] = useState('');
   const [noticeExpanded, setNoticeExpanded] = useState(false);
   const [adminMode, setAdminMode] = useState(false);
+  /**
+   * 서버에 붙은 뒤에는 승인된 교사만 삭제 버튼을 본다.
+   * 로그아웃 미리보기에서는 기존 데모 토글을 유지한다.
+   */
+  const canModerate =
+    !auth.serverMode ||
+    (auth.isApproved &&
+      (auth.role === 'principal' ||
+        auth.role === 'vice_principal' ||
+        auth.role === 'homeroom_teacher' ||
+        auth.role === 'subject_teacher'));
+  const showAdminTools = canModerate && adminMode;
   /** 차단한 작성자 id 목록 — 이 작성자의 메시지는 목록에서 숨긴다 */
   const [blockedAuthors, setBlockedAuthors] = useState<string[]>([]);
   const [menuTarget, setMenuTarget] = useState<ChatMessage | null>(null);
@@ -274,6 +287,20 @@ export default function ChatScreen() {
     if (directory.error) showStatus(directory.error);
   }, [directory.error, showStatus]);
 
+  // 로그인(서버 모드)에서는 내가 실제로 속한 방·대화 상대만 연다.
+  // 샘플 방·없는 상대가 선택된 채로 남아 있으면 반 톡으로 되돌린다 (PR #37).
+  useEffect(() => {
+    if (!auth.serverMode) return;
+    const knownRoom = roomList.some((room) => room.id === activeRoomId);
+    const knownDirect =
+      activeRoomId.startsWith('direct-') &&
+      directTeachers.some((teacher) => `direct-${teacher.id}` === activeRoomId);
+    if (!knownRoom && !knownDirect) {
+      setActiveRoomId('class');
+      setTeacherPickerOpen(false);
+    }
+  }, [auth.serverMode, activeRoomId, roomList, directTeachers]);
+
   const trimmedQuery = query.trim();
 
   const visibleMessages = useMemo(
@@ -287,6 +314,8 @@ export default function ChatScreen() {
   );
 
   const canSend = draft.trim().length > 0;
+  /** 로그아웃 미리보기에서만 교사·임원·동아리·1:1 샘플 방을 보여 준다. */
+  const previewRooms = !auth.serverMode;
 
   /** 근무시간 외 1:1 메시지 — 자동 안내 말풍선을 잠시 뒤에 남긴다 */
   const appendAutoNoticeIfNeeded = () => {
@@ -312,6 +341,14 @@ export default function ChatScreen() {
   const handleSend = () => {
     const text = draft.trim();
     if (!text) return;
+    if (auth.serverMode && (!isClassRoom || !chat.enabled)) {
+      showStatus(
+        chat.enabled
+          ? '이 방은 서버에 연결되어 있지 않아요. 반 톡만 선생님과 반 친구에게 전달돼요.'
+          : '승인된 반에 들어간 뒤에 메시지를 보낼 수 있어요.',
+      );
+      return;
+    }
     if (isClassRoom && chat.enabled) {
       // 서버 모드: 보낸 즉시 말풍선을 그리고, 저장 실패하면 훅이 되돌린다.
       void chat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
@@ -439,6 +476,10 @@ export default function ChatScreen() {
     const target = menuTarget;
     if (!target) return;
     closeMenu();
+    if (!canModerate) {
+      showStatus('메시지 삭제는 담당 선생님만 할 수 있어요.');
+      return;
+    }
     if (chat.enabled) {
       void chat
         .remove(target.id)
@@ -469,7 +510,7 @@ export default function ChatScreen() {
     // 카톡처럼 같은 분(minute)의 마지막 말풍선 옆에만 시간을 붙인다
     const showTime = lastInGroup || next.createdAt !== item.createdAt;
     // 내 메시지 메뉴는 관리자 모드에서만 (삭제·반응용)
-    const canMenu = !isMine || adminMode;
+    const canMenu = !isMine || showAdminTools;
     const unread = item.unread !== undefined && item.unread > 0 ? item.unread : 0;
 
     /** 말풍선 모서리 — 꼬리 쪽만 6pt */
@@ -664,28 +705,31 @@ export default function ChatScreen() {
             >
               <Ionicons name="search" size={18} color={searchOpen ? c.blueOnSoft : c.secondaryText} />
             </Pressable>
-            <Pressable
-              onPress={() => setAdminMode((prev) => !prev)}
-              accessibilityRole="switch"
-              accessibilityState={{ checked: adminMode }}
-              accessibilityLabel="관리자 모드 (선생님·반장 메시지 삭제)"
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.iconButton,
-                adminMode && styles.iconButtonOn,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Ionicons
-                name={adminMode ? 'shield-checkmark' : 'shield-outline'}
-                size={18}
-                color={adminMode ? c.blueOnSoft : c.secondaryText}
-              />
-            </Pressable>
+            {canModerate ? (
+              <Pressable
+                onPress={() => setAdminMode((prev) => !prev)}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: adminMode }}
+                accessibilityLabel="관리자 모드 (담당 선생님 메시지 삭제)"
+                hitSlop={6}
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  adminMode && styles.iconButtonOn,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Ionicons
+                  name={adminMode ? 'shield-checkmark' : 'shield-outline'}
+                  size={18}
+                  color={adminMode ? c.blueOnSoft : c.secondaryText}
+                />
+              </Pressable>
+            ) : null}
           </View>
         </View>
 
-        {/* 방 전환 바 — 반 톡(기본) / 교사 단톡 / 임원방 / 동아리 / 선생님 1:1 */}
+        {/* 방 전환 바 — 미리보기에서만. 로그인 뒤에는 반 톡만 서버에 연결된다. */}
+        {previewRooms ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -735,6 +779,7 @@ export default function ChatScreen() {
             </Text>
           </Pressable>
         </ScrollView>
+        ) : null}
 
         {/* 검색창 — 돋보기를 누르면 제목 아래로 슬림하게 내려온다 */}
         {searchOpen ? (
@@ -768,7 +813,7 @@ export default function ChatScreen() {
         ) : null}
 
         {/* 상단 고정 공지 배너 — 방에 공지가 있을 때만 (탭하면 펼치기/접기) */}
-        {activeRoom.notice ? (
+        {previewRooms && activeRoom.notice ? (
           <Glass
             style={styles.notice}
             cornerRadius={radius.md}
@@ -819,7 +864,9 @@ export default function ChatScreen() {
             <Text style={styles.emptyText}>
               {trimmedQuery
                 ? '검색 결과가 없어요.'
-                : '차단한 사용자의 메시지만 남아 있어요. 아래에서 차단을 해제할 수 있습니다.'}
+                : auth.serverMode
+                  ? '아직 반 톡 메시지가 없어요.'
+                  : '차단한 사용자의 메시지만 남아 있어요. 아래에서 차단을 해제할 수 있습니다.'}
             </Text>
           }
         />
@@ -924,7 +971,7 @@ export default function ChatScreen() {
 
       {/* 선생님 1:1 개인톡 고르기 — 선생님을 고르면 그 선생님과의 방으로 이동 */}
       <Modal
-        visible={teacherPickerOpen}
+        visible={previewRooms && teacherPickerOpen}
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -1007,7 +1054,9 @@ export default function ChatScreen() {
             </Text>
             {menuStep === 'reasons' ? (
               <Text style={styles.sheetCaption}>
-                데모에서는 신고가 이 기기에만 남고 운영자에게 전달되지 않습니다. 서버 연동 후 24시간 검토를 연결합니다.
+                {chat.enabled
+                  ? '신고는 운영자에게 전달되고, 24시간 안에 검토합니다.'
+                  : '데모에서는 신고가 이 기기에만 남고 운영자에게 전달되지 않습니다. 서버 연동 후 24시간 검토를 연결합니다.'}
               </Text>
             ) : (
               <Text style={styles.sheetCaption} numberOfLines={2}>
@@ -1030,7 +1079,7 @@ export default function ChatScreen() {
                   c={c}
                 />
                 <SheetRow icon="ban-outline" label="이 사용자 차단" onPress={handleBlock} c={c} />
-                {adminMode ? (
+                {showAdminTools ? (
                   <SheetRow
                     icon="trash-outline"
                     label="메시지 삭제 (관리자)"

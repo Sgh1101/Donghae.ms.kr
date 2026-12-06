@@ -47,9 +47,9 @@
 
 ---
 
-## 3. DB 구조 — 마이그레이션 `0001`~`0009`
+## 3. DB 구조 — 마이그레이션 `0001`~`0012`
 
-적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0009 + `seed_donghae.sql`이 모두 적용되어 있습니다**.
+적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 모두 적용되어 있습니다**(2026-12-06 23:0x KST 확인).
 
 | 파일 | 내용 | 핵심 |
 | --- | --- | --- |
@@ -62,7 +62,9 @@
 | `0007_parent_rooms_direct_chat.sql` | 학부모·다중방·개인톡 | `parent` 역할, `parent_links`, `teacher_office_hours`, `chat_rooms`·`chat_room_members`·`messages.room_id`, `direct_messages`, `register_parent`, `ensure_class_chat_room` |
 | `0008_guardian_consent_and_deletion.sql` | 개인정보 | `guardian_consents`·`account_deletion_requests`, `record_guardian_consent`·`request_account_deletion` RPC |
 | `0009_grant_authenticated_on_new_tables.sql` | 권한 보수 | 0006~0008 신규 8개 테이블에 `authenticated` GRANT |
-| `0010_newsletter_teacher_select.sql` | 가정통신문 열람 보완 | 승인된 교사는 학년과 무관하게 학교 가정통신문 읽기(추가 정책, `0010` **은 아직 실DB 미적용**) |
+| `0010_newsletter_teacher_select.sql` | 가정통신문 열람 보완 | 승인된 교사는 학년과 무관하게 학교 가정통신문 읽기(추가 정책, 실DB 적용 완료) |
+| `0011_message_identity_guard.sql` | 반 톡 메시지 신원 고정 (PR #37, 구 `0010`) | `messages` UPDATE 권한을 `body`·`deleted_at`·`deleted_by`로만 남김. 작성자는 숨겨지지 않은 자기 글 본문만 수정, 숨김은 담당 교사·관리자만. `guard_message_update()` BEFORE UPDATE 트리거가 `class_id`·`author_id`·`room_id`·`created_at` 변경을 거절 |
+| `0012_class_list_scope.sql` | 반 목록·소속 신청 범위 (PR #37, 구 `0011`) | `classes_select`: 학교 관리자 전체, 그 외 승인된 소속 반만. `memberships_insert_self`: 자기 학교의 신청 반(`requested_class_id`)만 pending 허용. 실DB 적용 중 `school_id` 모호성(42702)을 `memberships.school_id`로 명시해 수정 |
 
 **규칙**
 - **새 테이블을 만드는 마이그레이션은 GRANT도 함께 넣는다.** 0001이 테이블 이름을 하나씩 적어 권한을 준 탓에, 0006~0008 테이블은 RLS 정책이 있어도 `42501 permission denied`가 났고 0009에서 고쳤다.
@@ -139,7 +141,7 @@
 ## 7. 남은 일 (우선순위)
 
 1. **테스트 계정·실DB 스모크** — Auth 사용자 생성과 승인 흐름(학생 가입 → 담임 승인 → 반 배정)은 사용자 확인 대기. 계정이 생기면 ① 공지/가정통신문 등록 → 학생 화면 노출 ② 다중방·개인톡 전송·Realtime ③ 근무시간 저장 → 학생 화면 반영 ④ 회신 현황 숫자 를 순서대로 확인한다.
-   - **`0010_newsletter_teacher_select.sql` 을 먼저 적용**해야 담임 화면의 회신 현황이 학년 대상 통신문까지 집계된다. 미적용이면 학교 전체 대상 통신문만 보인다(오류는 나지 않음).
+   - **`0010_newsletter_teacher_select.sql` 적용 완료** — 담임 화면의 회신 현황이 학년 대상 통신문까지 집계된다. 미적용 서버에서는 학교 전체 대상만 보인다(오류는 나지 않음).
    - 학부모(`parent`)는 프로필 `grade`가 null이라 학년 대상 통신문이 아직 보이지 않는다 — 자녀 반 학년(`memberships → classes.grade`)으로 비교하는 정책 보완이 다음 후보다.
 2. **첨부 파일** — `Supabase Storage` 버킷 + `notices.attachments` 업로드/미리보기. 지금은 파일 정보만 표시.
 3. **공지 Q&A 서버 저장** — 테이블이 없어 아직 메모리 상태.
