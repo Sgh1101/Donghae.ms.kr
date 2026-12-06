@@ -18,6 +18,8 @@ export type RootStackParamList = {
   Newsletters: undefined;
   /** 가정통신문 상세 — 웹 경로 `/newsletters/:newsletterId` */
   NewsletterDetail: { newsletterId: string };
+  /** 서식·출결 도우미 — 웹 경로 `/forms` */
+  Forms: undefined;
   /** 선생님 모바일 화면 — 웹 경로 `/teacher` */
   Teacher: undefined;
   /** 선생님 PC 대시보드 — 웹 경로 `/admin` (1280px 이상 2단) */

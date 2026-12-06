@@ -1,7 +1,7 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(실제 일과 시각·화목 7교시·오늘 몇 교시까지 · NEIS 어댑터 대조)**
+> 마지막 갱신: **2026-12-06 · 치즈(P2 서식·출결 도우미 — `/forms`·마감 계산기)**
 
 **현재 단계: Phase 3-B — Supabase 클라이언트 실연결 + 교사 담당 반 배정·TV 보드 실데이터·가정통신문/제출물 화면까지 완료.**
 **다음 단계: Supabase SQL Editor에서 `0002`·`0003`·`seed_donghae.sql` 적용 → Confirm email 설정 결정 → Vercel 재배포 후 실기기/웹 스모크 테스트(학생 가입→담임 승인→교사 반 배정→보드·가정통신문·제출물 확인), NEIS 인증키 발급(보드 정규 시간표)**
@@ -131,7 +131,7 @@
 - [ ] 게시판 목록 공통 컴포넌트: 카테고리 탭(공지/가정통신문/보건/안전/방과후/진로/학년), 검색(제목·내용), 읽음 표시, 저장(북마크), 페이지 이어보기
 - [~] 공지 상세: 본문·첨부 목록·공유 UI 구현. **실제 PDF·HWP 인앱 미리보기와 PDF 인쇄는 실제 파일 연동 전까지 미완료**
 - [ ] **대상 뱃지**: 제목의 `(1,2학년)`·`(3학년)` 같은 표기를 파싱해 내 학년과 무관하면 흐리게/접기
-- [ ] 서식·제출물: 결석신고서·교외체험학습 신청서 등 **양식 모음** + 제출 마감 체크리스트
+- [x] **서식·제출물: 양식 모음 + 교외체험학습 마감 계산기 (`/forms`)** — 학교 공식 홈페이지 공지·서식 자료실의 공개 양식 6종(결석신고서 · 교외체험학습 신청서/결과보고서 · 위임장 · 기말고사 응시 신청서 · 봉사활동계획서 · 수익자부담 납부방법 신청서)을 제목·용도·HWP 표시와 함께 모으고 `Linking.openURL`로 공식 원문(`school.busanedu.net/psdonghae-m/...`)을 연다. 시작일을 고르면 **신청서 시작 3일 전 마감 · 결과보고서 종료 후 10일(휴일 포함) 마감**을 D-day로 계산하고, **시험 기간·평가 종료 후 3일(토·일 제외) 신청 제한·주말 시작**을 경고한다. 기본값은 학사일정을 피한 '가장 빠른 신청 가능일'. 신청서·결과보고서 제출 체크는 기기 저장(AsyncStorage), 불인정 사유 7가지는 공지 원문 그대로. 규정 계산은 `src/data/schoolForms.ts` 한 곳에서만
 - [x] 교장 선생님 말씀 카드(주간 훈화) 화면 — **등록된 말씀이 있을 때만 노출**(없으면 섹션·빈 카드 없이 숨김, `principalMessage: PrincipalMessage | null`)
 
 ### 2-B. 공통 UI·UX
@@ -341,3 +341,5 @@
 | 2026-12-06 | 치즈 | **담당 반 배정·TV 보드 실데이터·가정통신문·제출물**(`feat/membership-board-newsletters`): `/admin` 메뉴·`/teacher` 승인 탭 **담당 반 배정** 패널(`memberships` insert/역할 변경/해제, 담임 중복 방지, `classes.homeroom_teacher_id`·`profiles.role` 동기화), TV 보드 `useBoardData`(classes·profiles·timetable_overrides + Realtime, NEIS 키 없으면 변경만·안내, 로그인 전 미리보기), 학생 `가정통신문` 섹션·`/newsletters` 목록·`/newsletters/:id` 상세, `submissions` 제출 체크 upsert. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · 헤드리스 Chrome 스크린샷(1440×900 보드·대시보드, 390×844 가정통신문·체크리스트) | Phase 3-B |
 | 2026-12-06 | 치즈 | **가정통신문 인쇄·공식 원문 링크**(`feat/newsletter-source-print-link`): 교사 등록 폼 "공식 홈 원문·인쇄 링크 (선택)"(선택 칸·URL 키보드·http/https 검사), 상세 화면 `🖨️ 인쇄하기 / 공식 원문 다운로드` 버튼(`Linking.openURL`), `newsletters.source_url` 마이그레이션 `0004`(CHECK로 http/https 강제, 기존 jsonb 값 이전) + 0004 미적용 시 `attachments` `{kind:'source_link'}` 폴백, 샘플 `nl-1`에 동해중 게시판 주소. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · pglast 5문장 구문 검증 · 스크린샷(390×844 상세, 1440×1200 교사 폼) | Phase 3-B |
 | 2026-12-06 | 치즈 | **P1 실제 일과 시각·화목 7교시·오늘 몇 교시까지**(`feat/timetable-actual-bell-times`): `bellSchedule.ts` 단일 소스(담임시간 08:30–08:50·점심 12:30–13:20·5~7교시 13:20/14:15/15:10·7교시는 화·목만), `DayPeriodOverride`·`resolveDayPlan()`으로 날짜별 교시 수(12/9~11 기말고사 4교시, 12/29 학예제 3교시, 1/6 종업식) 계산, `DayPlanBanner`·`TodayCard` 상태 세분(조회/수업 중/쉬는 시간/점심/하교 완료)과 종료 시각 카운트다운, 주간 그리드 7교시 화·목 한정·단축일 표시, `SchoolScreen` 오늘 요약 카드, TV 보드 2종 교시 헤더 동일 기준(요일별 6·7교시), 보이 NEIS 어댑터 초안 대조(`misTimetable`·`AY`) — `tsc` 0건 · Expo Doctor 18/18 · Web/Android export · 390×844·1440×900 스크린샷 | Phase 2 |
+| 2026-12-06 | 치즈 | **P2 서식·출결 도우미**(`feat/forms-attendance`): `/forms`(서식 6종 공식 원문 링크 · 위임장 포함 안내 · HWP 미리보기 불가 안내), `schoolForms.ts` 마감 계산기(신청서 D-3·결과보고서 D+10·시험 기간/평가 후 3일 제한·가장 빠른 신청 가능일), 제출 체크 기기 저장, `우리 학교` 진입 카드. `tsc` 0건 · Expo Doctor 20/20 · Web/Android export · 390×844 스크린샷 | Phase 2 |
+

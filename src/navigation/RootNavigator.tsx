@@ -6,6 +6,7 @@ import { useColorScheme } from 'react-native';
 import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import BoardClassesScreen from '../screens/BoardClassesScreen';
 import BoardTeachersScreen from '../screens/BoardTeachersScreen';
+import FormsScreen from '../screens/FormsScreen';
 import NewsletterDetailScreen from '../screens/NewsletterDetailScreen';
 import NewslettersScreen from '../screens/NewslettersScreen';
 import NoticeDetailScreen from '../screens/NoticeDetailScreen';
@@ -25,6 +26,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
  *  - `/board/teachers`  교무실 PC·모니터 보드 (교사별 오늘 시간표)
  *  - `/board/classes`   현관·복도 TV 보드 (학년·반별 오늘 시간표)
  *  - `/notice/:noticeId`, `/question`
+ *  - `/newsletters`, `/newsletters/:id`, `/forms` (서식·출결 도우미)
  *
  * `vercel.json`의 SPA rewrite가 어떤 경로든 `index.html`을 돌려주므로,
  * 처음 열린 URL을 이 설정이 화면으로 바꾼다. (웹에서는 prefixes를 쓰지 않는다)
@@ -42,6 +44,7 @@ const linking = {
       QuestionForm: 'question',
       Newsletters: 'newsletters',
       NewsletterDetail: 'newsletters/:newsletterId',
+      Forms: 'forms',
     },
   },
 };
@@ -78,6 +81,7 @@ export default function RootNavigator() {
         <Stack.Screen name="NoticeDetail" component={NoticeDetailScreen} />
         <Stack.Screen name="Newsletters" component={NewslettersScreen} />
         <Stack.Screen name="NewsletterDetail" component={NewsletterDetailScreen} />
+        <Stack.Screen name="Forms" component={FormsScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>
     </NavigationContainer>
