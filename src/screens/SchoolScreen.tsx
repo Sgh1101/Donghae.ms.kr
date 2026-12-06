@@ -9,16 +9,17 @@ import Glass from '../components/Glass';
 import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
-import {
-  schoolProfile,
-  todayMeal,
-} from '../data/sample';
+import { schoolProfile } from '../data/sample';
+import { describeAllergens, matchingAllergens } from '../data/allergens';
+import { hasConflict, mealDishes, mealOn, nextMealAfter } from '../data/meals';
+import { useAllergies } from '../data/useAllergies';
+import { useMeals } from '../data/useMeals';
 import { useAuth } from '../state/AuthProvider';
 import { useContent } from '../state/ContentProvider';
 import { useTimetable } from '../state/TimetableProvider';
 import { spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { AcademicEventKind, NoticeCategory } from '../types';
-import { dayPlanSummary } from '../utils/timetable';
+import { addDays, dayPlanSummary, formatDateLabel, toISODate } from '../utils/timetable';
 import type { SchoolNavigationProp } from '../navigation/types';
 
 const CATEGORY_TONE: Record<NoticeCategory, PillTone> = {
@@ -55,6 +56,18 @@ export default function SchoolScreen() {
     [timetable, overrides, dayOverrides, grade, now.getDate(), now.getMonth()],
   );
   const plan = daySummary.plan;
+
+  // 급식 — 오늘과 다음 급식일(주말·휴일)까지 2주를 받아 둔다. 알레르기는 기기 저장값을 쓴다.
+  const { mine } = useAllergies();
+  const mealRange = useMemo(() => {
+    const base = new Date();
+    return { from: toISODate(base), to: toISODate(addDays(base, 14)) };
+  }, [now.getDate(), now.getMonth(), now.getFullYear()]);
+  const { meals, loading: mealLoading } = useMeals(mealRange.from, mealRange.to);
+  const todayIso = toISODate(now);
+  const todayMeal = useMemo(() => mealOn(meals, todayIso), [meals, todayIso]);
+  const upcomingMeal = useMemo(() => nextMealAfter(meals, todayIso), [meals, todayIso]);
+  const mealConflict = todayMeal ? hasConflict(todayMeal, mine) : false;
 
   return (
     <Screen title="우리 학교" subtitle={`${auth.school?.name ?? schoolProfile.name} · ${auth.school?.region ?? schoolProfile.region}`}>
@@ -152,28 +165,99 @@ export default function SchoolScreen() {
         </>
       ) : null}
 
-      {/* 오늘의 급식 */}
-      <SectionHeader title="오늘의 급식" caption={`${todayMeal.date} · ${todayMeal.type}`} />
-      <Card>
-        <View style={styles.mealHeader}>
-          <View>
-            <Text style={styles.mealType}>{todayMeal.type}</Text>
-            <Text style={styles.mealCalories}>{todayMeal.calories}</Text>
-          </View>
-          {/* 초록 = 완료/정상의 의미. 아직 연동 전이므로 회색 중립 라벨을 쓴다. */}
-          <Pill label="NEIS 연동 예정" tone="gray" />
-        </View>
-        <View style={styles.mealList}>
-          {todayMeal.dishes.map((dish) => (
-            <View key={dish} style={styles.mealItem}>
-              <View style={styles.mealDot} />
-              <Text style={styles.mealDish}>{dish}</Text>
-            </View>
-          ))}
-        </View>
-        <Text style={styles.allergen}>알레르기 유발 식품: {todayMeal.allergens.join(', ')}</Text>
-        {todayMeal.note ? <Text style={styles.mealNote}>{todayMeal.note}</Text> : null}
-      </Card>
+      {/* 급식 — 오늘 또는 다음 급식일. 주간·월간 달력과 알레르기는 `/meals` */}
+      <SectionHeader
+        title="급식"
+        caption={
+          todayMeal
+            ? `${formatDateLabel(new Date(`${todayMeal.date}T00:00:00`))} · ${todayMeal.type}`
+            : '오늘은 급식 없음'
+        }
+        actionLabel="주간 식단"
+        onPressAction={() => navigation.navigate('Meals')}
+      />
+      <Pressable
+        onPress={() => navigation.navigate('Meals')}
+        accessibilityRole="button"
+        accessibilityLabel="급식. 이번 주 식단과 내 알레르기 표시 열기"
+        style={({ pressed }) => [pressed && styles.pressedCard]}
+      >
+        <Card>
+          {todayMeal ? (
+            <>
+              <View style={styles.mealHeader}>
+                <View>
+                  <Text style={styles.mealType}>{todayMeal.type}</Text>
+                  <Text style={styles.mealCalories}>
+                    {todayMeal.calories || '칼로리 정보 없음'}
+                  </Text>
+                </View>
+                {mealConflict ? (
+                  <Pill label="⚠ 내 알레르기" tone="red" />
+                ) : (
+                  <Pill label="오늘" tone="blue" solid />
+                )}
+              </View>
+              <View style={styles.mealList}>
+                {mealDishes(todayMeal)
+                  .slice(0, 5)
+                  .map((dish) => {
+                    const warned = matchingAllergens(dish.allergens, mine);
+                    return (
+                      <View
+                        key={`${todayMeal.date}-${dish.name}`}
+                        style={[styles.mealItem, warned.length > 0 && styles.mealItemWarned]}
+                      >
+                        <View
+                          style={[styles.mealDot, warned.length > 0 && { backgroundColor: c.red }]}
+                        />
+                        <Text
+                          style={[styles.mealDish, warned.length > 0 && { color: c.redOnSoft }]}
+                          numberOfLines={1}
+                        >
+                          {dish.name}
+                          {warned.length > 0 ? `  ⚠ ${describeAllergens(warned)}` : ''}
+                        </Text>
+                      </View>
+                    );
+                  })}
+              </View>
+              <Text style={styles.allergen}>
+                {mealDishes(todayMeal).length > 5
+                  ? `외 ${mealDishes(todayMeal).length - 5}개 · `
+                  : ''}
+                알레르기 {todayMeal.allergens.join('·')}
+                {mine.length > 0
+                  ? mealConflict
+                    ? ' · 내 알레르기 포함'
+                    : ' · 내 알레르기 없음'
+                  : ''}
+              </Text>
+            </>
+          ) : upcomingMeal ? (
+            <>
+              <View style={styles.mealHeader}>
+                <View>
+                  <Text style={styles.mealType}>오늘은 급식이 없어요</Text>
+                  <Text style={styles.mealCalories}>
+                    다음 급식일 {formatDateLabel(new Date(`${upcomingMeal.date}T00:00:00`))} ·{' '}
+                    {upcomingMeal.type}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={c.tertiaryText} />
+              </View>
+              <Text style={styles.mealDish} numberOfLines={2}>
+                {upcomingMeal.dishes.slice(0, 4).join(' · ')}
+                {upcomingMeal.dishes.length > 4 ? ' …' : ''}
+              </Text>
+            </>
+          ) : (
+            <Text style={styles.allergen}>
+              {mealLoading ? '급식 식단을 불러오는 중…' : '식단을 불러오지 못했어요.'}
+            </Text>
+          )}
+        </Card>
+      </Pressable>
 
       {/* 가정통신문 — 교사가 등록한 글을 학생이 읽는다 (목록 → 상세) */}
       <SectionHeader
@@ -383,6 +467,12 @@ function createStyles(c: Palette) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
+      borderRadius: 8,
+      paddingHorizontal: 4,
+      paddingVertical: 2,
+    },
+    mealItemWarned: {
+      backgroundColor: c.redSoft,
     },
     mealDot: {
       width: 5,

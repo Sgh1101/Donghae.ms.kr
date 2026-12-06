@@ -19,6 +19,8 @@
 
 import { sampleTimetable } from './sample';
 import { PERIOD_TIMES } from './bellSchedule';
+import { extractAllergens } from './allergens';
+import { buildDishItems, snapshotMeals } from './meals';
 import type {
   AcademicEvent,
   AcademicEventKind,
@@ -299,12 +301,14 @@ export class NeisAdapter {
             .map((line) => line.trim())
             .filter(Boolean);
           if (dishLines.length === 0) return null;
+          const dishItems = buildDishItems(dishLines);
 
           return {
             date,
             type: text(row.MMEAL_SC_NM) || '중식',
             calories: normalizeCalories(text(row.CAL_INFO)),
-            dishes: dishLines.map(stripAllergenMarks),
+            dishes: dishItems.map((dish) => dish.name),
+            dishItems,
             allergens: extractAllergens(dishLines),
             note: text(row.ORPLC_INFO) || undefined,
           };
@@ -319,7 +323,7 @@ export class NeisAdapter {
     } catch (error) {
       return {
         source: 'mock',
-        data: sampleMeals(),
+        data: snapshotMeals(fromDate, toDate),
         reason: error instanceof Error ? error.message : String(error),
       };
     }
@@ -373,25 +377,7 @@ export class NeisAdapter {
  * ------------------------------------------------------------------ */
 
 /** 급식 메뉴의 알레르기 번호 표기 '(1.5.6)' 제거 — 화면에는 재료명만 */
-export function stripAllergenMarks(dish: string): string {
-  return dish.replace(/\s*\([\d.\s,]+\)\s*$/, '').trim();
-}
-
-/** 여러 메뉴의 알레르기 번호를 모아 1~19 순으로 정리 */
-export function extractAllergens(dishes: string[]): string[] {
-  const found = new Set<string>();
-  for (const dish of dishes) {
-    const groups = dish.match(/\(([\d.\s,]+)\)/g) ?? [];
-    for (const group of groups) {
-      const numbers = group.replace(/[()]/g, '').split(/[.,\s]+/);
-      for (const number of numbers) {
-        const value = Number(number);
-        if (Number.isInteger(value) && value >= 1 && value <= 19) found.add(String(value));
-      }
-    }
-  }
-  return Array.from(found).sort((a, b) => Number(a) - Number(b));
-}
+export { stripAllergenMarks, extractAllergens } from './allergens';
 
 /** '812.3 Kcal' → '812 kcal' */
 export function normalizeCalories(raw: string): string {
@@ -420,19 +406,6 @@ export function inferEventKind(title: string, subtraDD?: string): AcademicEventK
  * 목 데이터 — 인증키가 없거나 호출이 실패했을 때
  * ------------------------------------------------------------------ */
 
-function sampleMeals(): Meal[] {
-  return [
-    {
-      date: '2026-12-07',
-      type: '중식',
-      calories: '812 kcal',
-      dishes: ['친환경 현미밥', '쇠고기 미역국', '치킨까스 & 소스', '숙주나물무침', '배추김치', '요구르트'],
-      allergens: ['1', '5', '6', '13'],
-      note: '인증키 연결 전 샘플 급식입니다.',
-    },
-  ];
-}
-
 function sampleEvents(): AcademicEvent[] {
   const today = toISODate(new Date());
   return [
@@ -458,4 +431,4 @@ export function isNeisConfigured(): boolean {
 
 /** 인증키가 없을 때 화면 하단에 보여 줄 안내 */
 export const NEIS_FALLBACK_NOTE =
-  'NEIS 인증키가 연결되지 않아 샘플 급식·시간표·학사일정을 보여 주고 있어요.';
+  'NEIS 인증키가 연결되지 않아 학교 홈페이지 식단과 샘플 시간표·학사일정을 보여 주고 있어요.';
