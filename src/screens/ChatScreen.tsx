@@ -11,15 +11,29 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import Glass from '../components/Glass';
+import GradientBackdrop from '../components/GradientBackdrop';
 import Pill, { type PillTone } from '../components/Pill';
 import {
   chatMessages as sampleChatMessages,
+  classChatMemberCount,
   classChatNotice,
   schoolProfile,
 } from '../data/sample';
-import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import { useKeyboardVisible } from '../utils/useKeyboardVisible';
+import {
+  glassMetrics,
+  radius,
+  spacing,
+  tabBarSpace,
+  touch,
+  typography,
+  useColors,
+  type Palette,
+} from '../theme';
 import type { ChatMessage, ChatRole } from '../types';
 
 /**
@@ -31,7 +45,13 @@ import type { ChatMessage, ChatRole } from '../types';
  *  - 삭제: 관리자 모드(선생님·반장)에서 메시지 삭제
  * 서버 접수·24시간 내 검토는 Phase 3에서 붙는다. 지금은 화면 안 상태로 동작한다.
  *
- * 레이아웃: 목록만 스크롤되고 제목·공지 배너·입력창은 고정되어야 해서
+ * 레이아웃은 카카오톡 단톡방을 기준으로 다듬었다 (색·재질은 앱의 Liquid Glass 톤 유지).
+ *  - 날짜는 반투명 캡슐 알약, 같은 발신자의 연속 메시지는 아바타·이름 없이 4pt로 묶는다
+ *  - 시간은 같은 분의 마지막 말풍선 옆에만, 안 읽은 인원 수는 그 위에 두 줄로 쌓는다
+ *  - 말풍선을 길게 누르면 신고·차단·삭제 시트가 열린다 (⋯ 버튼 없음)
+ *  - 말풍선 아래 ❤️ 반응 알약, @멘션은 파랑 강조
+ *
+ * 목록만 스크롤되고 제목·공지 배너·입력창은 고정되어야 해서
  * 공통 `Screen`(큰 제목 + 전체 스크롤) 대신 이 화면 전용 구조를 쓴다.
  */
 
@@ -45,12 +65,38 @@ const ROLE_BADGE: Record<ChatRole, { label: string; tone: PillTone } | null> = {
   student: null,
 };
 
-/** 메시지 메뉴 단계 — actions(신고·차단·삭제) → reasons(신고 사유) */
+/** 반응 알약에서 고를 수 있는 이모지 (카톡 리액션처럼 하나만 눌러도 된다) */
+const REACTION_EMOJIS = ['❤️', '👍', '😂', '🎉'] as const;
+
+const WEEKDAY_LABEL = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'] as const;
+
+/** 말풍선 모서리 (카톡: 꼬리 쪽만 6pt, 나머지 18pt) */
+const BUBBLE_RADIUS = radius.bubble;
+const BUBBLE_TAIL = radius.bubbleTail;
+/** 아바타 지름 — 말풍선과 나란히 서는 크기 */
+const AVATAR_SIZE = 34;
+
+/** 메시지 메뉴 단계 — actions(신고·차단·삭제·반응) → reasons(신고 사유) */
 type MenuStep = 'actions' | 'reasons';
 
 function nowHHMM(): string {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+/** '08:06' → '오전 8:06' / '13:19' → '오후 1:19' (카톡 표기) */
+function formatChatTime(createdAt: string): string {
+  const [hourText, minuteText] = createdAt.split(':');
+  const hour = Number(hourText);
+  if (!Number.isFinite(hour) || minuteText === undefined) return createdAt;
+  const period = hour < 12 ? '오전' : '오후';
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12;
+  return `${period} ${hour12}:${minuteText}`;
+}
+
+/** 날짜 구분 알약 — '2026년 12월 6일 일요일' */
+function dayPillLabel(date: Date): string {
+  return `${date.getFullYear()}년 ${date.getMonth() + 1}월 ${date.getDate()}일 ${WEEKDAY_LABEL[date.getDay()]}`;
 }
 
 /** '담임 선생님'·'반장'에 '님'을 붙일 때 '선생님님'이 되지 않게 한다 */
@@ -61,6 +107,7 @@ function withHonorific(name: string): string {
 export default function ChatScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const keyboardVisible = useKeyboardVisible();
   const styles = useMemo(() => createStyles(c), [c]);
 
   const [messages, setMessages] = useState<ChatMessage[]>(sampleChatMessages);
@@ -72,6 +119,11 @@ export default function ChatScreen() {
   const [menuTarget, setMenuTarget] = useState<ChatMessage | null>(null);
   const [menuStep, setMenuStep] = useState<MenuStep>('actions');
   const [status, setStatus] = useState<string | null>(null);
+  /** 검색 — 제목 옆 돋보기로 열고, 본문·작성자 이름으로 거른다 */
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  /** 반응 이모지를 고르는 중인 메시지 id */
+  const [pickerFor, setPickerFor] = useState<string | null>(null);
 
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const statusTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -90,14 +142,16 @@ export default function ChatScreen() {
     statusTimer.current = setTimeout(() => setStatus(null), 6000);
   }, []);
 
-  const visibleMessages = useMemo(
-    () => messages.filter((message) => !blockedAuthors.includes(message.authorId)),
-    [messages, blockedAuthors],
-  );
+  const trimmedQuery = query.trim();
 
-  const participantCount = useMemo(
-    () => new Set(messages.map((message) => message.authorId)).size,
-    [messages],
+  const visibleMessages = useMemo(
+    () =>
+      messages.filter((message) => {
+        if (blockedAuthors.includes(message.authorId)) return false;
+        if (!trimmedQuery) return true;
+        return message.text.includes(trimmedQuery) || message.authorName.includes(trimmedQuery);
+      }),
+    [messages, blockedAuthors, trimmedQuery],
   );
 
   const canSend = draft.trim().length > 0;
@@ -115,9 +169,12 @@ export default function ChatScreen() {
         text,
         createdAt: nowHHMM(),
         isMine: true,
+        // 방금 보낸 메시지는 나를 뺀 인원이 아직 읽지 않았다
+        unread: Math.max(classChatMemberCount - 1, 1),
       },
     ]);
     setDraft('');
+    setQuery('');
     // 보낸 메시지가 목록에 그려진 다음 맨 아래로 이동
     setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 50);
   };
@@ -128,9 +185,36 @@ export default function ChatScreen() {
   };
 
   const openMenu = (message: ChatMessage) => {
+    setPickerFor(null);
     setMenuTarget(message);
     setMenuStep('actions');
   };
+
+  /** 반응 알약 토글 — 내가 누른 반응이면 취소, 아니면 +1 */
+  const toggleReaction = useCallback((id: string, emoji: string) => {
+    setMessages((prev) =>
+      prev.map((message) => {
+        if (message.id !== id) return message;
+        const list = message.reactions ? [...message.reactions] : [];
+        const index = list.findIndex((reaction) => reaction.emoji === emoji);
+        if (index === -1) {
+          return { ...message, reactions: [...list, { emoji, count: 1, mine: true }] };
+        }
+        const current = list[index];
+        if (current.mine) {
+          const count = current.count - 1;
+          if (count <= 0) {
+            list.splice(index, 1);
+            return { ...message, reactions: list };
+          }
+          list[index] = { ...current, count, mine: false };
+        } else {
+          list[index] = { ...current, count: current.count + 1, mine: true };
+        }
+        return { ...message, reactions: list };
+      }),
+    );
+  }, []);
 
   const handleReport = (reason: ReportReason) => {
     const target = menuTarget;
@@ -157,24 +241,80 @@ export default function ChatScreen() {
     showStatus('메시지를 삭제했어요. (관리자 모드)');
   };
 
-  const renderMessage = ({ item }: { item: ChatMessage }) => {
+  /** 시트에서 '반응 남기기' → 이모지 고르개를 그 메시지 아래에 펼친다 */
+  const startReaction = () => {
+    const target = menuTarget;
+    if (!target) return;
+    closeMenu();
+    setPickerFor(target.id);
+  };
+
+  const renderMessage = ({ item, index }: { item: ChatMessage; index: number }) => {
     const isMine = Boolean(item.isMine);
     const badge = ROLE_BADGE[item.role];
-    // 내 메시지 메뉴는 관리자 모드에서만 (삭제용)
-    const showMenu = !isMine || adminMode;
+    const previous = visibleMessages[index - 1];
+    const next = visibleMessages[index + 1];
+    // 같은 발신자가 연속으로 보냈으면 첫 말풍선에만 이름·아바타를 붙인다
+    const firstInGroup = !previous || previous.authorId !== item.authorId;
+    const lastInGroup = !next || next.authorId !== item.authorId;
+    // 카톡처럼 같은 분(minute)의 마지막 말풍선 옆에만 시간을 붙인다
+    const showTime = lastInGroup || next.createdAt !== item.createdAt;
+    // 내 메시지 메뉴는 관리자 모드에서만 (삭제·반응용)
+    const canMenu = !isMine || adminMode;
+    const unread = item.unread !== undefined && item.unread > 0 ? item.unread : 0;
+
+    /** 말풍선 모서리 — 꼬리 쪽만 6pt */
+    const corners = isMine
+      ? {
+          borderTopLeftRadius: BUBBLE_RADIUS,
+          borderTopRightRadius: firstInGroup ? BUBBLE_TAIL : BUBBLE_RADIUS,
+          borderBottomLeftRadius: BUBBLE_RADIUS,
+          borderBottomRightRadius: BUBBLE_RADIUS,
+        }
+      : {
+          borderTopLeftRadius: firstInGroup ? BUBBLE_TAIL : BUBBLE_RADIUS,
+          borderTopRightRadius: BUBBLE_RADIUS,
+          borderBottomLeftRadius: BUBBLE_RADIUS,
+          borderBottomRightRadius: BUBBLE_RADIUS,
+        };
+
+    /** 시간·안 읽음 수 — 말풍선 바닥선에 나란히, 두 줄로 쌓는다 */
+    const metaStack = (
+      <View style={styles.metaStack}>
+        {unread > 0 ? (
+          <Text style={styles.unreadText} accessibilityLabel={`안 읽은 사람 ${unread}명`}>
+            {unread}
+          </Text>
+        ) : null}
+        {showTime ? <Text style={styles.timeText}>{formatChatTime(item.createdAt)}</Text> : null}
+      </View>
+    );
+
+    const hasReactions = Boolean(item.reactions && item.reactions.length > 0);
+    const pickerOpen = pickerFor === item.id;
 
     return (
-      <View style={[styles.messageRow, isMine && styles.messageRowMine]}>
+      <View
+        style={[
+          styles.messageRow,
+          isMine && styles.messageRowMine,
+          { marginBottom: lastInGroup ? spacing.sm : 4 },
+        ]}
+      >
         {!isMine ? (
-          <View style={[styles.avatar, badge ? styles.avatarStaff : null]}>
-            <Text style={[styles.avatarText, badge ? styles.avatarTextStaff : null]}>
-              {item.authorName.slice(0, 1)}
-            </Text>
-          </View>
+          firstInGroup ? (
+            <View style={[styles.avatar, badge ? styles.avatarStaff : null]}>
+              <Text style={[styles.avatarText, badge ? styles.avatarTextStaff : null]}>
+                {item.authorName.slice(0, 1)}
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.avatarSpacer} />
+          )
         ) : null}
 
         <View style={[styles.bubbleColumn, isMine && styles.bubbleColumnMine]}>
-          {!isMine ? (
+          {!isMine && firstInGroup ? (
             <View style={styles.senderRow}>
               <Text style={styles.senderName}>{item.authorName}</Text>
               {badge ? <Pill label={badge.label} tone={badge.tone} /> : null}
@@ -182,33 +322,93 @@ export default function ChatScreen() {
           ) : null}
 
           <View style={[styles.bubbleLine, isMine && styles.bubbleLineMine]}>
-            {isMine ? <Text style={styles.time}>{item.createdAt}</Text> : null}
+            {isMine ? metaStack : null}
 
-            <View
-              style={[
+            <Pressable
+              onLongPress={() => openMenu(item)}
+              delayLongPress={320}
+              disabled={!canMenu}
+              accessibilityRole="button"
+              accessibilityLabel={`${item.authorName}의 메시지: ${item.text}`}
+              accessibilityHint={canMenu ? '길게 누르면 신고·차단 메뉴가 열립니다' : undefined}
+              accessibilityActions={canMenu ? [{ name: 'menu', label: '메시지 메뉴 열기' }] : undefined}
+              onAccessibilityAction={(event) => {
+                if (event.nativeEvent.actionName === 'menu') openMenu(item);
+              }}
+              style={({ pressed }) => [
                 styles.bubble,
-                isMine
-                  ? { backgroundColor: c.blue, borderBottomRightRadius: radius.bubbleTail }
-                  : { backgroundColor: c.card, borderBottomLeftRadius: radius.bubbleTail },
+                corners,
+                isMine ? styles.bubbleMine : styles.bubbleOther,
+                pressed && canMenu && styles.bubblePressed,
               ]}
             >
-              <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>{item.text}</Text>
-            </View>
+              {isMine ? (
+                <LinearGradient
+                  colors={c.bubble}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+              ) : null}
+              <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>
+                {renderMentionText(item, isMine, styles)}
+              </Text>
+            </Pressable>
 
-            {!isMine ? <Text style={styles.time}>{item.createdAt}</Text> : null}
-
-            {showMenu ? (
-              <Pressable
-                onPress={() => openMenu(item)}
-                accessibilityRole="button"
-                accessibilityLabel={`${item.authorName} 메시지 메뉴`}
-                hitSlop={2}
-                style={({ pressed }) => [styles.menuButton, pressed && styles.menuButtonPressed]}
-              >
-                <Ionicons name="ellipsis-horizontal" size={16} color={c.tertiaryText} />
-              </Pressable>
-            ) : null}
+            {!isMine ? metaStack : null}
           </View>
+
+          {hasReactions || pickerOpen ? (
+            <View style={[styles.reactionRow, isMine && styles.reactionRowMine]}>
+              {item.reactions?.map((reaction) => (
+                <Pressable
+                  key={reaction.emoji}
+                  onPress={() => toggleReaction(item.id, reaction.emoji)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: Boolean(reaction.mine) }}
+                  accessibilityLabel={`${reaction.emoji} 반응 ${reaction.count}개${reaction.mine ? ', 내가 눌렀어요' : ''}`}
+                  style={({ pressed }) => [
+                    styles.reactionPill,
+                    reaction.mine && styles.reactionPillMine,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.reactionEmoji}>{reaction.emoji}</Text>
+                  <Text style={[styles.reactionCount, reaction.mine && styles.reactionCountMine]}>
+                    {reaction.count}
+                  </Text>
+                </Pressable>
+              ))}
+
+              {pickerOpen ? (
+                <View style={styles.reactionPicker}>
+                  {REACTION_EMOJIS.map((emoji) => (
+                    <Pressable
+                      key={emoji}
+                      onPress={() => {
+                        toggleReaction(item.id, emoji);
+                        setPickerFor(null);
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${emoji} 반응 남기기`}
+                      style={({ pressed }) => [styles.reactionPickerItem, pressed && styles.pressed]}
+                    >
+                      <Text style={styles.reactionEmoji}>{emoji}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => setPickerFor(item.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.authorName}의 메시지에 반응 남기기`}
+                  style={({ pressed }) => [styles.reactionAdd, pressed && styles.pressed]}
+                >
+                  <Ionicons name="add" size={14} color={c.secondaryText} />
+                </Pressable>
+              )}
+            </View>
+          ) : null}
         </View>
       </View>
     );
@@ -216,60 +416,117 @@ export default function ChatScreen() {
 
   return (
     <View style={styles.root}>
+      <GradientBackdrop />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* 큰 제목 + 관리자 모드 토글 */}
+        {/* 큰 제목 + 검색·관리자 아이콘 */}
         <View style={[styles.header, { paddingTop: insets.top + spacing.sm }]}>
           <View style={styles.headerText}>
             <Text style={styles.title} accessibilityRole="header">
               반 톡
             </Text>
             <Text style={styles.subtitle}>
-              {schoolProfile.classLabel} · {participantCount}명 참여
+              {schoolProfile.classLabel} · {classChatMemberCount}명
             </Text>
           </View>
-          <Pressable
-            onPress={() => setAdminMode((prev) => !prev)}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: adminMode }}
-            accessibilityLabel="관리자 모드 (선생님·반장 메시지 삭제)"
-            style={({ pressed }) => [
-              styles.adminButton,
-              adminMode && styles.adminButtonOn,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Ionicons
-              name={adminMode ? 'shield-checkmark' : 'shield-outline'}
-              size={16}
-              color={adminMode ? c.blueOnSoft : c.secondaryText}
-            />
-            <Text style={[styles.adminButtonText, adminMode && styles.adminButtonTextOn]}>
-              관리자
-            </Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              onPress={() => {
+                setSearchOpen((prev) => !prev);
+                setQuery('');
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="대화 검색"
+              accessibilityState={{ expanded: searchOpen }}
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.iconButton,
+                searchOpen && styles.iconButtonOn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons name="search" size={18} color={searchOpen ? c.blueOnSoft : c.secondaryText} />
+            </Pressable>
+            <Pressable
+              onPress={() => setAdminMode((prev) => !prev)}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: adminMode }}
+              accessibilityLabel="관리자 모드 (선생님·반장 메시지 삭제)"
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.iconButton,
+                adminMode && styles.iconButtonOn,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Ionicons
+                name={adminMode ? 'shield-checkmark' : 'shield-outline'}
+                size={18}
+                color={adminMode ? c.blueOnSoft : c.secondaryText}
+              />
+            </Pressable>
+          </View>
         </View>
 
-        {/* 상단 고정 공지 배너 — 탭하면 펼치기/접기 */}
-        <Pressable
-          onPress={() => setNoticeExpanded((prev) => !prev)}
-          accessibilityRole="button"
-          accessibilityState={{ expanded: noticeExpanded }}
-          accessibilityLabel={`우리 반 공지: ${classChatNotice.text}`}
-          style={({ pressed }) => [styles.notice, pressed && styles.pressed]}
+        {/* 검색창 — 돋보기를 누르면 제목 아래로 슬림하게 내려온다 */}
+        {searchOpen ? (
+          <View style={styles.searchRow}>
+            <Glass style={styles.searchGlass} cornerRadius={radius.md} intensity={22} padded={false}>
+              <View style={styles.searchInner}>
+                <Ionicons name="search" size={16} color={c.secondaryText} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="본문·이름으로 검색"
+                  placeholderTextColor={c.secondaryText}
+                  autoFocus
+                  maxLength={40}
+                  accessibilityLabel="대화 검색어"
+                  style={styles.searchInput}
+                />
+                {query ? (
+                  <Pressable
+                    onPress={() => setQuery('')}
+                    accessibilityRole="button"
+                    accessibilityLabel="검색어 지우기"
+                    hitSlop={touch.hitSlop}
+                  >
+                    <Ionicons name="close-circle" size={16} color={c.tertiaryText} />
+                  </Pressable>
+                ) : null}
+              </View>
+            </Glass>
+          </View>
+        ) : null}
+
+        {/* 상단 고정 공지 배너 — 탭하면 펼치기/접기 (색을 얹은 유리) */}
+        <Glass
+          style={styles.notice}
+          cornerRadius={radius.md}
+          intensity={15}
+          veil={c.noticeGlass}
+          padded={false}
         >
-          <Ionicons name="megaphone" size={16} color={c.orangeOnSoft} />
-          <Text style={styles.noticeText} numberOfLines={noticeExpanded ? undefined : 1}>
-            {classChatNotice.text}
-          </Text>
-          <Ionicons
-            name={noticeExpanded ? 'chevron-up' : 'chevron-down'}
-            size={16}
-            color={c.orangeOnSoft}
-          />
-        </Pressable>
+          <Pressable
+            onPress={() => setNoticeExpanded((prev) => !prev)}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: noticeExpanded }}
+            accessibilityLabel={`우리 반 공지: ${classChatNotice.text}`}
+            style={({ pressed }) => [styles.noticeInner, pressed && styles.pressed]}
+          >
+            <Ionicons name="megaphone" size={16} color={c.orangeOnSoft} />
+            <Text style={styles.noticeText} numberOfLines={noticeExpanded ? undefined : 1}>
+              {classChatNotice.text}
+            </Text>
+            <Ionicons
+              name={noticeExpanded ? 'chevron-up' : 'chevron-down'}
+              size={16}
+              color={c.orangeOnSoft}
+            />
+          </Pressable>
+        </Glass>
 
         <FlatList
           ref={listRef}
@@ -281,15 +538,20 @@ export default function ChatScreen() {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <View style={styles.dayDividerRow}>
-              <View style={styles.dayDividerLine} />
-              <Text style={styles.dayDividerText}>오늘</Text>
-              <View style={styles.dayDividerLine} />
+            <View>
+              <View style={styles.dayPillWrap}>
+                <View style={styles.dayPill}>
+                  <Text style={styles.dayPillText}>{dayPillLabel(new Date())}</Text>
+                </View>
+              </View>
+              <Text style={styles.hintText}>메시지를 길게 누르면 신고·차단할 수 있어요</Text>
             </View>
           }
           ListEmptyComponent={
             <Text style={styles.emptyText}>
-              차단한 사용자의 메시지만 남아 있어요. 아래에서 차단을 해제할 수 있습니다.
+              {trimmedQuery
+                ? '검색 결과가 없어요.'
+                : '차단한 사용자의 메시지만 남아 있어요. 아래에서 차단을 해제할 수 있습니다.'}
             </Text>
           }
         />
@@ -324,41 +586,64 @@ export default function ChatScreen() {
               accessibilityLabel="안내 닫기"
               hitSlop={touch.hitSlop}
               style={styles.statusClose}
-            >              <Ionicons name="close" size={16} color={c.secondaryText} />
+            >
+              <Ionicons name="close" size={16} color={c.secondaryText} />
             </Pressable>
           </View>
         ) : null}
 
-        {/* 입력창 + 전송 */}
-        <View style={styles.inputBar}>
-          <TextInput
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="메시지를 입력하세요"
-            placeholderTextColor={c.secondaryText}
-            multiline
-            maxLength={500}
-            accessibilityLabel="메시지 입력"
-            style={styles.input}
-          />
+        {/* 입력창 + 전송 — 1줄 44pt 유리 알약, 탭바 바로 위에 뜬다 (키보드가 열리면 탭바 자리만큼 띄우지 않는다) */}
+        <View
+          style={[
+            styles.inputBar,
+            { paddingBottom: keyboardVisible ? spacing.sm : tabBarSpace(insets.bottom) + spacing.sm },
+          ]}
+        >
+          <Glass
+            style={styles.inputGlass}
+            cornerRadius={radius.pill}
+            intensity={30}
+            padded={false}
+          >
+            <View style={styles.inputRow}>
+              <TextInput
+                value={draft}
+                onChangeText={setDraft}
+                placeholder="메시지 입력"
+                placeholderTextColor={c.secondaryText}
+                multiline={false}
+                numberOfLines={1}
+                maxLength={500}
+                returnKeyType="send"
+                submitBehavior="submit"
+                onSubmitEditing={handleSend}
+                accessibilityLabel="메시지 입력"
+                style={styles.input}
+              />
+            </View>
+          </Glass>
           <Pressable
             onPress={handleSend}
             disabled={!canSend}
             accessibilityRole="button"
             accessibilityLabel="메시지 보내기"
             accessibilityState={{ disabled: !canSend }}
-            style={({ pressed }) => [
-              styles.sendButton,
-              { backgroundColor: canSend ? c.blue : c.fill },
-              pressed && canSend && styles.pressed,
-            ]}
+            hitSlop={4}
+            style={({ pressed }) => [styles.sendButton, pressed && canSend && styles.pressed]}
           >
-            <Ionicons name="arrow-up" size={20} color={canSend ? c.white : c.secondaryText} />
+            <LinearGradient
+              colors={canSend ? c.bubble : (['#C7C7CC', '#AEAEB2'] as const)}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.sendButtonGradient}
+            >
+              <Ionicons name="arrow-up" size={19} color={c.white} />
+            </LinearGradient>
           </Pressable>
         </View>
       </KeyboardAvoidingView>
 
-      {/* 메시지 메뉴 (신고·차단·삭제) — 화면 아래에서 올라오는 시트 */}
+      {/* 메시지 메뉴 (반응·신고·차단·삭제) — 화면 아래에서 올라오는 시트 */}
       <Modal
         visible={menuTarget !== null}
         transparent
@@ -386,10 +671,20 @@ export default function ChatScreen() {
               <Text style={styles.sheetCaption}>
                 운영자가 24시간 안에 검토합니다. 허위 신고는 제한될 수 있어요.
               </Text>
-            ) : null}
+            ) : (
+              <Text style={styles.sheetCaption} numberOfLines={2}>
+                {menuTarget?.text ?? ''}
+              </Text>
+            )}
 
             {menuStep === 'actions' ? (
               <>
+                <SheetRow
+                  icon="heart-outline"
+                  label="반응 남기기"
+                  onPress={startReaction}
+                  c={c}
+                />
                 <SheetRow
                   icon="flag-outline"
                   label="신고하기"
@@ -431,6 +726,53 @@ export default function ChatScreen() {
         </Pressable>
       </Modal>
     </View>
+  );
+}
+
+/**
+ * 본문 안의 `@이름`을 파란색으로 강조한다.
+ * 이름을 문자열로 찾지 않고 `mentions` 목록과 정확히 맞춰 자르므로
+ * '서연아' 같은 조사·호칭이 붙어도 엉뚱한 글자가 파랗게 되지 않는다.
+ */
+function renderMentionText(
+  item: ChatMessage,
+  isMine: boolean,
+  styles: ReturnType<typeof createStyles>,
+): React.ReactNode {
+  const mentions = item.mentions ?? [];
+  if (mentions.length === 0) return item.text;
+
+  const tokens = mentions.map((name) => `@${name}`);
+  const pieces: { text: string; mention: boolean }[] = [];
+  let rest = item.text;
+
+  while (rest.length > 0) {
+    let foundIndex = -1;
+    let foundToken = '';
+    for (const token of tokens) {
+      const index = rest.indexOf(token);
+      if (index !== -1 && (foundIndex === -1 || index < foundIndex)) {
+        foundIndex = index;
+        foundToken = token;
+      }
+    }
+    if (foundIndex === -1) {
+      pieces.push({ text: rest, mention: false });
+      break;
+    }
+    if (foundIndex > 0) pieces.push({ text: rest.slice(0, foundIndex), mention: false });
+    pieces.push({ text: foundToken, mention: true });
+    rest = rest.slice(foundIndex + foundToken.length);
+  }
+
+  return pieces.map((piece, index) =>
+    piece.mention ? (
+      <Text key={index} style={isMine ? styles.mentionMine : styles.mention}>
+        {piece.text}
+      </Text>
+    ) : (
+      <React.Fragment key={index}>{piece.text}</React.Fragment>
+    ),
   );
 }
 
@@ -484,7 +826,7 @@ function createStyles(c: Palette) {
   return StyleSheet.create({
     root: {
       flex: 1,
-      backgroundColor: c.background,
+      backgroundColor: c.backdrop[0],
     },
     flex: {
       flex: 1,
@@ -507,46 +849,65 @@ function createStyles(c: Palette) {
     subtitle: {
       ...typography.subhead,
       color: c.secondaryText,
-      marginTop: 4,
+      marginTop: 2,
     },
-    adminButton: {
+    headerActions: {
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'center',
-      gap: 4,
-      minHeight: touch.min,
-      minWidth: touch.min,
-      paddingHorizontal: spacing.s12,
-      borderRadius: radius.pill,
-      backgroundColor: c.surface,
+      gap: 6,
       marginBottom: 2,
     },
-    adminButtonOn: {
+    iconButton: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.inputFill,
+    },
+    iconButtonOn: {
       backgroundColor: c.blueSoft,
     },
-    adminButtonText: {
-      ...typography.footnote,
-      fontWeight: '600',
-      color: c.secondaryText,
-    },
-    adminButtonTextOn: {
-      color: c.blueOnSoft,
-    },
     pressed: {
-      opacity: 0.75,
+      opacity: 0.7,
     },
 
-    /* 상단 고정 공지 */
+    /* 검색 */
+    searchRow: {
+      paddingHorizontal: spacing.gutter,
+      paddingBottom: spacing.sm,
+    },
+    searchGlass: {
+      width: '100%',
+    },
+    searchInner: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      height: 40,
+      paddingHorizontal: spacing.s12,
+    },
+    searchInput: {
+      flex: 1,
+      height: 40,
+      paddingVertical: 0,
+      // 웹은 포커스 시 기본 검은 outline을 그린다 — 유리 입력창에는 어울리지 않는다
+      outlineWidth: 0,
+      ...typography.subhead,
+      color: c.text,
+    },
+
+    /* 상단 고정 공지 (색을 얹은 유리) */
     notice: {
+      marginHorizontal: spacing.gutter,
+      marginBottom: spacing.sm,
+    },
+    noticeInner: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
-      marginHorizontal: spacing.gutter,
-      marginBottom: spacing.sm,
       paddingHorizontal: spacing.s12,
       paddingVertical: spacing.s12,
-      borderRadius: radius.md,
-      backgroundColor: c.orangeSoft,
     },
     noticeText: {
       ...typography.footnote,
@@ -566,21 +927,31 @@ function createStyles(c: Palette) {
       paddingBottom: spacing.sm,
       flexGrow: 1,
     },
-    dayDividerRow: {
-      flexDirection: 'row',
+    dayPillWrap: {
       alignItems: 'center',
-      gap: spacing.sm,
-      marginBottom: spacing.sm,
+      marginTop: 2,
+      marginBottom: 6,
     },
-    dayDividerLine: {
-      flex: 1,
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: c.separator,
+    /** 날짜 구분 — 반투명 캡슐 알약 */
+    dayPill: {
+      paddingHorizontal: 14,
+      paddingVertical: 5,
+      borderRadius: 14,
+      backgroundColor: c.chatDayPill,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.glassBorder,
+      overflow: 'hidden',
     },
-    dayDividerText: {
+    dayPillText: {
       ...typography.caption,
       fontWeight: '600',
       color: c.secondaryText,
+    },
+    hintText: {
+      ...typography.caption2,
+      color: c.tertiaryText,
+      textAlign: 'center',
+      marginBottom: spacing.s12,
     },
     messageRow: {
       flexDirection: 'row',
@@ -592,24 +963,27 @@ function createStyles(c: Palette) {
       justifyContent: 'flex-end',
     },
     avatar: {
-      width: 30,
-      height: 30,
-      borderRadius: 15,
+      width: AVATAR_SIZE,
+      height: AVATAR_SIZE,
+      borderRadius: AVATAR_SIZE / 2,
       backgroundColor: c.surface,
       alignItems: 'center',
       justifyContent: 'center',
-      marginTop: 16,
+      marginTop: 20,
     },
     avatarStaff: {
       backgroundColor: c.blueSoft,
     },
     avatarText: {
-      ...typography.caption,
+      ...typography.footnote,
       fontWeight: '700',
       color: c.secondaryText,
     },
     avatarTextStaff: {
       color: c.blueOnSoft,
+    },
+    avatarSpacer: {
+      width: AVATAR_SIZE,
     },
     bubbleColumn: {
       flex: 1,
@@ -622,7 +996,7 @@ function createStyles(c: Palette) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      marginBottom: 2,
+      marginBottom: 3,
       marginLeft: 2,
     },
     senderName: {
@@ -640,34 +1014,132 @@ function createStyles(c: Palette) {
       justifyContent: 'flex-end',
     },
     bubble: {
-      maxWidth: '78%',
-      paddingHorizontal: spacing.s12,
-      paddingVertical: 7,
-      borderRadius: radius.bubble,
+      maxWidth: '74%',
+      paddingHorizontal: 13,
+      paddingVertical: 9,
+      overflow: 'hidden',
+    },
+    bubbleOther: {
+      backgroundColor: c.glass,
+      borderColor: c.glassBorder,
+      borderWidth: glassMetrics.borderWidth,
+    },
+    /** 내 말풍선 — iOS 블루 그라데이션으로 입체감 */
+    bubbleMine: {
+      shadowColor: c.blue,
+      shadowOpacity: 0.28,
+      shadowRadius: 10,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 2,
+    },
+    bubblePressed: {
+      opacity: 0.88,
     },
     bubbleText: {
       ...typography.body,
-      color: c.text,
       lineHeight: 22,
+      color: c.text,
     },
     bubbleTextMine: {
       color: c.white,
     },
-    time: {
+    mention: {
+      color: c.blue,
+      fontWeight: '600',
+    },
+    mentionMine: {
+      color: c.white,
+      fontWeight: '700',
+      textDecorationLine: 'underline',
+    },
+    /** 안 읽음 수 + 시각 2줄 스택 */
+    metaStack: {
+      alignItems: 'flex-end',
+      justifyContent: 'flex-end',
+      marginBottom: 1,
+      minWidth: 22,
+    },
+    unreadText: {
+      ...typography.caption2,
+      fontWeight: '700',
+      color: c.chatUnread,
+      marginBottom: 1,
+    },
+    timeText: {
       ...typography.caption2,
       color: c.secondaryText,
-      marginBottom: 2,
     },
-    menuButton: {
-      width: touch.min,
-      height: touch.min,
+
+    /* 반응 */
+    reactionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 4,
+      marginTop: 4,
+      marginLeft: 2,
+      maxWidth: '80%',
+    },
+    reactionRowMine: {
+      marginLeft: 0,
+      marginRight: 2,
+      justifyContent: 'flex-end',
+    },
+    reactionPill: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 3,
+      height: 26,
+      paddingHorizontal: 8,
+      borderRadius: 13,
+      backgroundColor: c.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.separator,
+    },
+    reactionPillMine: {
+      backgroundColor: c.blueSoft,
+      borderColor: c.blue,
+    },
+    reactionEmoji: {
+      fontSize: 12,
+      lineHeight: 15,
+    },
+    reactionCount: {
+      ...typography.caption2,
+      fontWeight: '700',
+      color: c.secondaryText,
+    },
+    reactionCountMine: {
+      color: c.blueOnSoft,
+    },
+    reactionAdd: {
+      width: 26,
+      height: 26,
+      borderRadius: 13,
       alignItems: 'center',
       justifyContent: 'center',
-      borderRadius: radius.pill,
+      backgroundColor: c.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.separator,
     },
-    menuButtonPressed: {
-      backgroundColor: c.cardPressed,
+    reactionPicker: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 2,
+      height: 30,
+      paddingHorizontal: 6,
+      borderRadius: 15,
+      backgroundColor: c.card,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.separator,
     },
+    reactionPickerItem: {
+      width: 28,
+      height: 28,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+
     emptyText: {
       ...typography.subhead,
       color: c.secondaryText,
@@ -730,34 +1202,39 @@ function createStyles(c: Palette) {
       justifyContent: 'center',
     },
 
-    /* 입력창 */
+    /* 입력창 — 1줄 44pt 알약 */
     inputBar: {
       flexDirection: 'row',
-      alignItems: 'flex-end',
+      alignItems: 'center',
       gap: spacing.sm,
       paddingHorizontal: spacing.gutter,
       paddingTop: spacing.sm,
-      paddingBottom: spacing.sm,
-      borderTopWidth: StyleSheet.hairlineWidth,
-      borderTopColor: c.separator,
-      backgroundColor: c.card,
+    },
+    inputGlass: {
+      flex: 1,
+    },
+    inputRow: {
+      height: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 16,
     },
     input: {
-      flex: 1,
-      minHeight: touch.min,
-      maxHeight: 120,
-      borderRadius: radius.lg,
-      backgroundColor: c.surface,
-      paddingHorizontal: spacing.md,
-      paddingTop: 12,
-      paddingBottom: 12,
+      height: 44,
+      paddingVertical: 0,
+      paddingHorizontal: 0,
+      // 웹은 포커스 시 기본 검은 outline을 그린다 — 유리 입력창에는 어울리지 않는다
+      outlineWidth: 0,
       ...typography.body,
       color: c.text,
     },
     sendButton: {
-      width: touch.min,
-      height: touch.min,
-      borderRadius: radius.pill,
+      width: 38,
+      height: 38,
+      borderRadius: 19,
+      overflow: 'hidden',
+    },
+    sendButtonGradient: {
+      flex: 1,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -769,7 +1246,10 @@ function createStyles(c: Palette) {
       backgroundColor: c.overlay,
     },
     sheet: {
+      /* 사연이 비치지 않게 불투명한 카드 면 — 카톡 하단 시트처럼 또렷하게 */
       backgroundColor: c.card,
+      borderTopWidth: 1,
+      borderColor: c.glassBorder,
       borderTopLeftRadius: radius.xl,
       borderTopRightRadius: radius.xl,
       paddingHorizontal: spacing.lg,

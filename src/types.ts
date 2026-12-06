@@ -100,6 +100,16 @@ export interface QaItem {
 /** 발신자 역할 — 말풍선 옆 배지(선생님·반장)를 정한다 */
 export type ChatRole = 'teacher' | 'leader' | 'student';
 
+/** 말풍선 반응(리액션) — 카톡 단톡방처럼 말풍선 아래 알약으로 붙는다 */
+export interface ChatReaction {
+  /** 이모지 하나 (예: '❤️') */
+  emoji: string;
+  /** 이 반응을 누른 사람 수 */
+  count: number;
+  /** 내가 눌렀는지 — 알약을 파랗게 강조하고, 다시 누르면 취소된다 */
+  mine?: boolean;
+}
+
 export interface ChatMessage {
   id: string;
   /** 작성자 식별자 — 차단은 authorId 단위로 적용한다 */
@@ -107,10 +117,16 @@ export interface ChatMessage {
   authorName: string;
   role: ChatRole;
   text: string;
-  /** 'HH:MM' */
+  /** 'HH:MM' (24시간) — 화면에는 '오전 8:06'처럼 바꿔 보여 준다 */
   createdAt: string;
   /** 내가 보낸 메시지면 true — 오른쪽 파란 말풍선 */
   isMine?: boolean;
+  /** 아직 읽지 않은 인원 수 — 말풍선 옆 작은 숫자. 없거나 0이면 숨긴다 */
+  unread?: number;
+  /** 말풍선 아래 반응 알약 */
+  reactions?: ChatReaction[];
+  /** 본문에서 파란색으로 강조할 @멘션 대상 이름 ('@'는 빼고 적는다) */
+  mentions?: string[];
 }
 
 /** 반 톡 상단에 고정되는 우리 반 중요 공지 1줄 */

@@ -1,31 +1,23 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, useColorScheme } from 'react-native';
+import { useColorScheme } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import LiquidGlassTabBar from './LiquidGlassTabBar';
 import AdminScreen from '../screens/AdminScreen';
 import ChatScreen from '../screens/ChatScreen';
 import ClassScreen from '../screens/ClassScreen';
 import SchoolScreen from '../screens/SchoolScreen';
 import TimetableScreen from '../screens/TimetableScreen';
-import { typography, useColors } from '../theme';
-
-type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
+import { useColors } from '../theme';
 
 const Tab = createBottomTabNavigator();
 
-const TAB_ICONS: Record<string, { active: IoniconsName; inactive: IoniconsName }> = {
-  School: { active: 'school', inactive: 'school-outline' },
-  Timetable: { active: 'calendar', inactive: 'calendar-outline' },
-  Class: { active: 'people', inactive: 'people-outline' },
-  Chat: { active: 'chatbubbles', inactive: 'chatbubbles-outline' },
-  Admin: { active: 'settings', inactive: 'settings-outline' },
-};
-
+/**
+ * 하단 탭바는 커스텀 플로팅 Liquid Glass 컴포넌트를 쓴다 (LiquidGlassTabBar).
+ * 탭바가 화면 위에 떠 있으므로 기본 tabBarStyle(높이·구분선·흰 바탕)은 두지 않는다.
+ */
 export default function RootTabs() {
-  const insets = useSafeAreaInsets();
   const c = useColors();
   const scheme = useColorScheme();
   const navigationTheme = useMemo(
@@ -34,7 +26,8 @@ export default function RootTabs() {
       dark: scheme === 'dark',
       colors: {
         ...DefaultTheme.colors,
-        background: c.background,
+        // 화면이 직접 그라데이션을 그리므로 그 첫 색을 바탕으로 둔다 (전환 중 번쩍임 방지)
+        background: c.backdrop[0],
         card: c.card,
         text: c.text,
         primary: c.blue,
@@ -47,36 +40,13 @@ export default function RootTabs() {
   return (
     <NavigationContainer theme={navigationTheme}>
       <Tab.Navigator
-        screenOptions={({ route }) => ({
+        tabBar={(props) => <LiquidGlassTabBar {...props} />}
+        screenOptions={{
           headerShown: false,
           tabBarActiveTintColor: c.blue,
-          tabBarInactiveTintColor: c.tertiaryText,
-          tabBarStyle: {
-            backgroundColor: c.card,
-            borderTopColor: c.separator,
-            borderTopWidth: StyleSheet.hairlineWidth,
-            // iOS 표준 탭바 49pt + 기기 하단 안전영역.
-            // 높이를 직접 주면 React Navigation이 insets.bottom을 더하지 않으므로 직접 포함한다.
-            // (targetSdk 36 = Android 15 edge-to-edge, 3버튼 내비게이션에서 라벨이 시스템 바에 가리는 문제)
-            height: 49 + insets.bottom,
-            paddingTop: 4,
-            paddingBottom: insets.bottom,
-          },
-          tabBarLabelStyle: {
-            ...typography.caption2,
-            fontWeight: '500',
-          },
-          tabBarIcon: ({ color, size, focused }) => {
-            const icons = TAB_ICONS[route.name] ?? TAB_ICONS.School;
-            return (
-              <Ionicons
-                name={focused ? icons.active : icons.inactive}
-                size={size}
-                color={color}
-              />
-            );
-          },
-        })}
+          tabBarInactiveTintColor: c.secondaryText,
+          sceneStyle: { backgroundColor: 'transparent' },
+        }}
       >
         <Tab.Screen name="School" component={SchoolScreen} options={{ title: '우리 학교' }} />
         <Tab.Screen name="Timetable" component={TimetableScreen} options={{ title: '시간표' }} />
