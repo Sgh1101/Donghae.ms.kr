@@ -71,7 +71,9 @@ export default function ClassScreen() {
                   tone={assignment.kind === '수행평가' ? 'purple' : 'gray'}
                 />
               </View>
-              <Pill label={`D-${assignment.dday}`} tone={ddayTone(assignment.dday)} solid />
+              {/* D-day 알약은 옅은 바탕 + 진한 글자(색 대비 4.5:1 이상) —
+                  solid(흰 글자)는 주황이 갈색으로 보여 긴박감만 색으로 전달한다 */}
+              <Pill label={`D-${assignment.dday}`} tone={ddayTone(assignment.dday)} />
             </View>
             <Text style={styles.assignmentTitle}>{assignment.title}</Text>
             {assignment.description ? (

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "ClassBoard",
+    "name": "동해온",
     "slug": "classboard",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -28,7 +28,8 @@
       ]
     ],
     "extra": {
-      "appName": "ClassBoard",
+      "appName": "동해온",
+      "appNameEn": "Donghae On",
       "targetSdkVersion": 36
     }
   }

@@ -4,7 +4,7 @@
  * Phase 3에서 NEIS API·관리자 서버 응답을 붙일 때도 이 타입을 어댑터에서 채웁니다.
  */
 
-export type TabKey = 'school' | 'timetable' | 'class' | 'admin';
+export type TabKey = 'school' | 'timetable' | 'class' | 'chat' | 'admin';
 
 export type NoticeCategory = '학사' | '행사' | '안전' | '일반';
 
@@ -89,6 +89,36 @@ export interface QaItem {
   answer?: QaAnswer;
   /** 내가 쓴 질문이면 true — 수정·삭제 버튼을 노출 */
   isMine?: boolean;
+}
+
+/* ------------------------------------------------------------------ *
+ * 반 톡 (학급 단톡)
+ *  - UGC이므로 신고·차단·(관리자) 삭제 대상이다 (Play 정책 8.1)
+ *  - Phase 3에서 서버 메시지가 이 모양 그대로 내려온다
+ * ------------------------------------------------------------------ */
+
+/** 발신자 역할 — 말풍선 옆 배지(선생님·반장)를 정한다 */
+export type ChatRole = 'teacher' | 'leader' | 'student';
+
+export interface ChatMessage {
+  id: string;
+  /** 작성자 식별자 — 차단은 authorId 단위로 적용한다 */
+  authorId: string;
+  authorName: string;
+  role: ChatRole;
+  text: string;
+  /** 'HH:MM' */
+  createdAt: string;
+  /** 내가 보낸 메시지면 true — 오른쪽 파란 말풍선 */
+  isMine?: boolean;
+}
+
+/** 반 톡 상단에 고정되는 우리 반 중요 공지 1줄 */
+export interface ClassChatNotice {
+  id: string;
+  text: string;
+  author: string;
+  createdAt: string;
 }
 
 /* ------------------------------------------------------------------ *
