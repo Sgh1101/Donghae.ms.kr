@@ -41,7 +41,11 @@ export const schoolProfile: SchoolProfile = {
   todayLabel: '12월 7일 (월)',
 };
 
-export const principalMessage: PrincipalMessage = {
+/**
+ * 교장 선생님 말씀 — 등록된 말씀이 있을 때만 화면에 노출한다.
+ * 서버 연동 후에는 관리자가 등록하지 않았거나 이번 주 말씀이 없으면 `null`.
+ */
+export const principalMessage: PrincipalMessage | null = {
   date: '2026-12-01',
   author: '교장 선생님',
   title: '한 해를 정리하는 12월',
