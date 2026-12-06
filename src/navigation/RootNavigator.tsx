@@ -7,6 +7,7 @@ import AdminDashboardScreen from '../screens/AdminDashboardScreen';
 import BoardClassesScreen from '../screens/BoardClassesScreen';
 import BoardTeachersScreen from '../screens/BoardTeachersScreen';
 import FormsScreen from '../screens/FormsScreen';
+import GuideScreen from '../screens/GuideScreen';
 import MealsScreen from '../screens/MealsScreen';
 import NewsletterDetailScreen from '../screens/NewsletterDetailScreen';
 import NewslettersScreen from '../screens/NewslettersScreen';
@@ -51,6 +52,7 @@ const linking = {
       Forms: 'forms',
       Meals: 'meals',
       Vacation: 'vacation',
+      Guide: 'guide',
     },
   },
 };
@@ -91,6 +93,7 @@ export default function RootNavigator() {
         <Stack.Screen name="Forms" component={FormsScreen} />
         <Stack.Screen name="Meals" component={MealsScreen} />
         <Stack.Screen name="Vacation" component={VacationScreen} />
+        <Stack.Screen name="Guide" component={GuideScreen} />
         <Stack.Screen name="QuestionForm" component={QuestionFormScreen} />
       </Stack.Navigator>
     </NavigationContainer>
