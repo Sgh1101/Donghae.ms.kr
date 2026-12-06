@@ -1,9 +1,9 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(반 톡 카톡 단톡방 스타일 리팩토링) · 큐(공지 상세·Q&A CRUD를 `8a42463`에 재통합·재검증 완료; 승인된 브랜치 푸시/PR 준비, 병합 없음)**
+> 마지막 갱신: **2026-12-06 · 치즈(반 톡 카톡 단톡방 스타일 리팩토링) · 큐(공지 상세·Q&A CRUD PR #9 생성; 병합 없음)**
 
-**현재 단계: Phase 2 — 시간표·반 톡·공지 상세·Q&A CRUD 로컬 재통합·검증 완료 (PR 리뷰 대기)**
+**현재 단계: Phase 2 — 시간표·반 톡·공지 상세·Q&A CRUD 통합·검증 완료 (PR #9 리뷰 대기)**
 **다음 단계: Phase 2 — 급식·학사일정·공지 화면, NEIS `misTimetable` 어댑터 연결**
 
 > 🎯 **제품 정의(회장님 지시)**: 학생이 **다른 앱(컴시간알리미·교육청 앱)을 따로 켜지 않아도** `동해온` 하나에서 **시간표 · 급식 · 학교/반 공지 · 가정통신문 · 교장 선생님 말씀 · 학사일정 · 수행평가 · 시험범위 · 제출물 · 반 톡**까지 모두 해결되는 **올인원** 구조.
@@ -26,7 +26,6 @@
 
 | 에이전트 | 브랜치 | 내용 | 시작일 |
 | --- | --- | --- | --- |
-| 큐 | feat/notice-detail-qna-crud | 공지 상세·Q&A CRUD를 `8a42463`에 재통합·최신 반 톡 UI 보존, 검증 통과; 승인된 브랜치 푸시/PR 준비 | 2026-12-06 |
 
 ---
 
@@ -211,3 +210,4 @@
 | 2026-12-06 | 큐 | `f5bf971`에 동해온 5탭과 로컬 공지 상세/Q&A CRUD 통합; 단일 root `NavigationContainer` 유지, 신고 안내를 로컬 데모로 명시. TypeScript·Expo Doctor 20/20·Android export·`git diff --check` 통과. 미커밋·미푸시·미PR | Phase 2 |
 | 2026-12-06 | 큐 | `1500e34`에 공지 상세·Q&A CRUD 통합, Liquid Glass `Screen`/`Card`·테마 토큰 적용 및 카드 여백 조정; `npm install`, TypeScript, Expo Doctor 20/20, Android export, conflict/diff checks 통과. SDK 58·targetSdk 36 유지; 로컬 전용 | Phase 2 |
 | 2026-12-06 | 큐 | `8a42463` 반영 후 공지 상세·Q&A CRUD 재통합; 최신 반 톡 롱프레스·그룹핑·반응·멘션 UI 보존. `npm install --no-audit`, `npx tsc --noEmit`, Expo Doctor 20/20, Android export(2.5 MB), conflict/diff 및 SDK 58·targetSdk 36 확인 통과; PR 준비(병합 없음) | Phase 2 |
+| 2026-12-06 | 큐 | 공지 상세·Q&A CRUD PR #9 생성 (`https://github.com/Sgh1101/Donghae.ms.kr/pull/9`); `feat/notice-detail-qna-crud` · `8d62729` 기준, 문서 후속 갱신 커밋 예정, 병합 없음 | Phase 2 |
