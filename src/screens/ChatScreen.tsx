@@ -1211,14 +1211,21 @@ function createStyles(c: Palette) {
       paddingTop: spacing.sm,
     },
     inputGlass: {
+      /* 부모 Row 안에서 줄어들 수 있어야 한다 — 웹(react-native-web)은 flex item의
+         min-width 기본값이 auto라서, 이걸 풀지 않으면 입력창이 제 폭을 고집해
+         옆의 38pt 전송 버튼을 밀어낼 수 있다. */
       flex: 1,
+      minWidth: 0,
     },
     inputRow: {
       height: 44,
+      minWidth: 0,
       justifyContent: 'center',
       paddingHorizontal: 16,
     },
     input: {
+      flex: 1,
+      minWidth: 0,
       height: 44,
       paddingVertical: 0,
       paddingHorizontal: 0,
@@ -1232,6 +1239,8 @@ function createStyles(c: Palette) {
       height: 38,
       borderRadius: 19,
       overflow: 'hidden',
+      /* 입력창이 좁아져도 전송 버튼은 38×38을 유지한다 (줄어들면 원형이 깎인다) */
+      flexShrink: 0,
     },
     sendButtonGradient: {
       flex: 1,
