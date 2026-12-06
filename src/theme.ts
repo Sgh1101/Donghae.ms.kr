@@ -98,12 +98,12 @@ export const paletteLight: Palette = {
   purpleSoft: '#F6ECFB',
   blueOnSoft: '#0062CC', // 5.18:1 on blueSoft
   greenOnSoft: '#1A7F37', // 4.66:1 on greenSoft
-  orangeOnSoft: '#9A5B00', // 4.99:1 on orangeSoft
+  orangeOnSoft: '#B84A00', // 4.81:1 on orangeSoft — 갈색으로 보이던 #9A5B00을 주황 쪽으로 옮김
   redOnSoft: '#C4271D', // 5.05:1 on redSoft
   purpleOnSoft: '#8E3DC0', // 5.12:1 on purpleSoft
   blueSolid: '#0062CC', // 흰 글자 5.80:1
   greenSolid: '#1A7F37', // 흰 글자 5.08:1
-  orangeSolid: '#9A5B00', // 흰 글자 5.43:1
+  orangeSolid: '#C2410C', // 흰 글자 5.18:1 — #9A5B00은 갈색으로 읽혀 주황 계열을 연하게 조정
   redSolid: '#C4271D', // 흰 글자 5.75:1
   purpleSolid: '#8E3DC0', // 흰 글자 5.87:1
   graySolid: '#6E6E73', // 흰 글자 5.07:1
@@ -139,7 +139,7 @@ export const paletteDark: Palette = {
   purpleOnSoft: '#DA8FFF',
   blueSolid: '#0062CC',
   greenSolid: '#1A7F37',
-  orangeSolid: '#9A5B00',
+  orangeSolid: '#C2410C',
   redSolid: '#C4271D',
   purpleSolid: '#8E3DC0',
   graySolid: '#6E6E73',
@@ -182,6 +182,9 @@ export const radius = {
   lg: 20,
   /** 큰 시트·모달 */
   xl: 26,
+  /** 말풍선 모서리 — 꼬리 쪽만 작게 깎는다 */
+  bubble: 18,
+  bubbleTail: 6,
   pill: 999,
 } as const;
 

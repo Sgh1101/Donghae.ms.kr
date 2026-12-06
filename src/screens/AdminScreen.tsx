@@ -448,7 +448,7 @@ export default function AdminScreen() {
       </Card>
 
       <Text style={styles.footer}>
-        ClassBoard · {schoolProfile.name} {schoolProfile.classLabel} 프로젝트{'\n'}
+        동해온 (Donghae On) · {schoolProfile.name} {schoolProfile.classLabel} 프로젝트{'\n'}
         화면의 모든 데이터는 샘플입니다.
       </Text>
     </Screen>

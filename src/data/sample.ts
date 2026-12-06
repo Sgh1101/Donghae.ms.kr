@@ -9,7 +9,9 @@
 import type {
   AcademicEvent,
   Assignment,
+  ChatMessage,
   ChecklistItem,
+  ClassChatNotice,
   ClassTimetable,
   ExamScope,
   Meal,
@@ -220,6 +222,74 @@ export const qaItems: QaItem[] = [
     authorLabel: '1반 학생',
     question: '12월 18일 과학 탐구 발표회는 몇 시에 끝나나요?',
     createdAt: '2026-12-06 09:15',
+  },
+];
+
+/* ------------------------------------------------------------------ *
+ * 반 톡 — 학급 단톡 샘플
+ *
+ * ⚠️ 이름·대화는 전부 가상입니다. 실제 학생을 알아볼 수 있는 정보는 넣지 않습니다.
+ *    Phase 3에서 관리자 서버의 메시지 목록으로 교체하고, 신고·차단은 서버에 접수합니다.
+ * ------------------------------------------------------------------ */
+
+/** 반 톡 상단에 고정되는 우리 반 중요 공지 (한 줄, 탭하면 펼침) */
+export const classChatNotice: ClassChatNotice = {
+  id: 'cn-1',
+  text: '12/10(수) 과학 탐구 보고서 제출 — A4 2장 이내, 표지 포함. 늦으면 감점이에요.',
+  author: '담임 선생님',
+  createdAt: '오늘 08:05',
+};
+
+/** 학급 단톡 대화 (오래된 순) */
+export const chatMessages: ChatMessage[] = [
+  {
+    id: 'ch-1',
+    authorId: 'u-teacher',
+    authorName: '담임 선생님',
+    role: 'teacher',
+    text: '오늘 5교시는 과학 탐구 보고서 작성 시간입니다.',
+    createdAt: '08:06',
+  },
+  {
+    id: 'ch-2',
+    authorId: 'u-leader',
+    authorName: '반장',
+    role: 'leader',
+    text: '네! 준비물 확인할게요.',
+    createdAt: '08:09',
+  },
+  {
+    id: 'ch-3',
+    authorId: 'u-seoyeon',
+    authorName: '서연',
+    role: 'student',
+    text: '선생님, 표지는 학교 양식인가요?',
+    createdAt: '08:12',
+  },
+  {
+    id: 'ch-4',
+    authorId: 'u-teacher',
+    authorName: '담임 선생님',
+    role: 'teacher',
+    text: '네, 학교 양식으로 써 주세요.',
+    createdAt: '08:14',
+  },
+  {
+    id: 'ch-5',
+    authorId: 'u-me',
+    authorName: '나',
+    role: 'student',
+    text: '오늘 안으로 올릴게요.',
+    createdAt: '08:18',
+    isMine: true,
+  },
+  {
+    id: 'ch-6',
+    authorId: 'u-minjun',
+    authorName: '민준',
+    role: 'student',
+    text: '수학 보충은 교실에서 하나요?',
+    createdAt: '08:21',
   },
 ];
 
