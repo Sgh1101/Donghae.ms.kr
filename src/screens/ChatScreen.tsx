@@ -221,7 +221,7 @@ export default function ChatScreen() {
     if (!target) return;
     closeMenu();
     showStatus(
-      `${withHonorific(target.authorName)}의 메시지를 '${reason}' 사유로 신고했어요. 운영자가 24시간 안에 검토합니다.`,
+      `${withHonorific(target.authorName)}의 메시지를 '${reason}' 사유로 신고했어요. 데모에서는 이 기기에만 기록되고 운영자에게 전달되지 않습니다.`,
     );
   };
 
@@ -669,7 +669,7 @@ export default function ChatScreen() {
             </Text>
             {menuStep === 'reasons' ? (
               <Text style={styles.sheetCaption}>
-                운영자가 24시간 안에 검토합니다. 허위 신고는 제한될 수 있어요.
+                데모에서는 신고가 이 기기에만 남고 운영자에게 전달되지 않습니다. 서버 연동 후 24시간 검토를 연결합니다.
               </Text>
             ) : (
               <Text style={styles.sheetCaption} numberOfLines={2}>

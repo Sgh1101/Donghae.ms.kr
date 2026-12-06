@@ -8,10 +8,21 @@ export type TabKey = 'school' | 'timetable' | 'class' | 'chat' | 'admin';
 
 export type NoticeCategory = '학사' | '행사' | '안전' | '일반';
 
+export type NoticeAttachmentFormat = 'PDF' | 'HWP';
+
+export interface NoticeAttachment {
+  id: string;
+  name: string;
+  format: NoticeAttachmentFormat;
+  sizeLabel: string;
+}
+
 export interface SchoolNotice {
   id: string;
   title: string;
   summary: string;
+  content?: string;
+  attachments?: NoticeAttachment[];
   category: NoticeCategory;
   date: string;
   isNew?: boolean;
