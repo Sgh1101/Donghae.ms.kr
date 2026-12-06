@@ -76,7 +76,7 @@
 
 | # | 할 일 | 담당(제안) | 비고 |
 | --- | --- | --- | --- |
-| 1 | **Supabase 프로젝트 생성·마이그레이션 적용** (`supabase link` → `supabase db push`) | 은찬(로그인) + 치즈 | 교사·학생 화면의 저장·승인을 실제로 켜는 첫 단추 |
+| 1 | ~~Supabase 프로젝트 생성·마이그레이션 적용~~ → **완료(2026-12-06 22:05 KST)** — 실DB `cvkugxeetvllepddvlqi`에 `0001`~`0009` 적용·검증 | 은찬(로그인) + 치즈 | 이제 `donghaeon.vercel.app`이 실제 Supabase에 붙어 있습니다 |
 | 2 | **NEIS 인증키 발급** 후 `EXPO_PUBLIC_NEIS_*` 등록 → 실제 시간표·급식·학사일정 확인 | 은찬(키) + 치즈 | 어댑터는 `src/data/neisAdapter.ts`로 완료, 키만 없음 |
 | 3 | 교사용 화면 Supabase Auth·RLS 연결 (승인 대기 실데이터·저장) | 치즈 | `/teacher`·`/admin` 미리보기 완료 |
 
@@ -287,7 +287,8 @@
 
 - **TV 보드는 교사로 로그인하면 실데이터로 바뀝니다**(`useBoardData`). `classes`·`profiles`(승인된 교사)·`timetable_overrides`(그날 변경)를 읽고 `timetable_overrides` Realtime으로 즉시 갱신합니다. **정규 주간 시간표는 Supabase에 없어 NEIS `misTimetable` 키가 있을 때만 채워지고**, 키가 없으면 변경만 표시 + "정규 시간표 미연결(NEIS 키 필요)" 안내가 나갑니다. 로그인 전(키오스크)에는 `anon` 권한이 없어 RLS상 서버 값을 못 읽으므로 미리보기로 돌아갑니다 — TV에 실데이터를 띄우려면 교사 계정으로 로그인한 브라우저를 띄워 두세요. 주말에는 "다음 수업일(월요일)" 시간표를 `다음 수업일` 배지와 함께 보여 줍니다.
 - 보드는 **1440×900·1920×1080에서 스크롤 없이** 보이도록 줄 높이를 화면 높이에 맞춰 계산합니다. 1280×800 노트북에서는 현관 보드가 3줄이 되어 세로 스크롤이 생깁니다(TV 기준 아님).
-- **Supabase 클라이언트는 연결됐지만, 서버에는 `0002`·`0003`·`seed_donghae.sql`이 아직 적용되지 않았을 수 있습니다.** 적용 전에는 가입 RPC·승인 RPC가 없어 “마이그레이션을 실행해 주세요” 안내가 뜨고, 공지·반 톡은 RLS상 빈 목록으로 보입니다. 화면은 환경변수가 없거나 로그인 전이면 자동으로 미리보기(샘플)로 돌아갑니다.
+- **실DB(`cvkugxeetvllepddvlqi`)에는 `0001`~`0009` + `seed_donghae.sql`이 적용되어 있습니다**(2026-12-06 22:05 KST 확인). 테이블 23개·RPC 27개, 새 테이블 8종은 모두 RLS 켜짐·정책 있음, `anon`은 새 테이블 포함 전부 권한 없음(42501).
+- **`0006`~`0008`이 만든 테이블에는 GRANT가 빠져 있었습니다** — 0001이 테이블 이름을 하나씩 적어 권한을 준 탓에, RLS 정책은 있어도 `authenticated`가 테이블에 접근하지 못해 `42501 permission denied`가 났습니다(로그인 학생의 가정통신문 동의/제출 저장이 실패). `0009_grant_authenticated_on_new_tables.sql`로 8개 테이블에 `select·insert·update·delete`를 주어 해결했습니다. **앞으로 테이블을 새로 만드는 마이그레이션은 GRANT도 함께 넣어야 합니다.**
 - **Confirm email(이메일 확인) 설정**: 켜져 있으면 학번 내부 이메일(`@donghaeon.local`)로는 확인 메일을 받을 수 없어 로그인할 수 없습니다. 학생에게 실제 이메일을 받거나 Supabase Auth에서 Confirm email을 끄세요. 가입 화면에는 실제 이메일(선택) 칸과 안내가 있습니다. Authentication → URL Configuration의 **Site URL**도 `https://donghaeon.vercel.app`로 맞춰야 확인 링크가 우리 앱으로 돌아옵니다.
 - **공지 Q&A**는 스키마에 테이블이 없어 여전히 기기 메모리 상태입니다. 반 톡은 서버 저장·실시간·신고·차단이 동작합니다.
 - **제출 체크리스트**는 서버 모드에서 `submissions`에 저장됩니다(학생 본인 행만). 서버에 등록된 수행평가·과제가 없으면 빈 상태로 보이고, 미리보기에서는 샘플 4건을 기기 메모리에서만 토글합니다.
@@ -370,3 +371,5 @@
 | 2026-12-06 | 치즈 | **'오늘 달라진 것' 요약 카드**(`feat/today-changes-card`, PR #30): `우리 학교` 홈 최상단에 ① 오늘 시간표 변경(보강·결강·단축·특별실)·이번 주 다음 변경 ② D-3 이내 수행평가·신청 공지·동의/제출 가정통신문(대상 학년 필터)을 모아 보여 주고 줄을 누르면 해당 화면으로 이동. `utils/todayChanges.ts`·`components/TodayChangesCard.tsx`, `docs/FEEDBACK.md` 반영 완료 | Phase 2 |
 | 2026-12-06 | 치즈 | **학부모 뷰·가입 역할 선택·시험 D-day**(`feat/home-parent-and-roles`, PR #31 `3113abc`): `parent` 역할(`AppRole`·`ROLE_LABEL`·`signUpParent`), `useViewMode`(기기 저장·계정 직급 연동), 학부모 5탭(학교 공지·가정통신문·급식·시험 D-day·설정 — 반 톡 숨김), `ParentHomeScreen`(시험 D-day·동의/제출·학교 공지·급식, 자녀 학년 필터), `/exams` `ExamsScreen`(시험 D-day·기간 중 교시 수·시험 범위·수행평가), 가입 화면 학생/학부모 선택과 학부모 필드, 설정 '보기 화면' 전환 | Phase 2·3 |
 | 2026-12-06 | 치즈 | **다중 단톡방·선생님 1:1 개인톡·근무시간·개인정보처리방침**(`feat/chat-rooms-privacy`, PR #32 `ce1b430`): `반 톡` 상단 방 전환(반 톡·교사·임원·동아리·개인톡), `OfficeHoursCard`(기본 08:30~16:30·근무시간 외 자동 안내 "지금은 선생님 근무시간 외예요…"), 1:1 방에서 자동 안내 말풍선, `/privacy`(수집 항목·보관/파기·14세 미만 보호자 동의·탈퇴 요청/확인 흐름·문의처), 설정·로그인·가입 링크, 가입 화면 14세 미만 동의 체크, `0007_parent_rooms_direct_chat.sql`(parent 역할·parent_links·teacher_office_hours·chat_rooms/멤버·messages.room_id·direct_messages·register_parent, pglast 63문장) · `0008_guardian_consent_and_deletion.sql`(guardian_consents·account_deletion_requests·RPC, pglast 21문장) | Phase 2·3 |
+| 2026-12-06 | 치즈 | **실DB 마이그레이션 `0004`~`0008` 적용·검증 + 프로덕션 확인**: 관리 API(`/v1/projects/{ref}/database/query`)로 0004·0005·0006·0007·0008 순서 실행(모두 성공) → 테이블 23개(신규 8: newsletter_submissions·parent_links·teacher_office_hours·chat_rooms·chat_room_members·direct_messages·guardian_consents·account_deletion_requests)·RPC 27개(`register_parent`·`ensure_class_chat_room`·`record_guardian_consent`·`request_account_deletion` 포함) 확인, 신규 테이블 전부 RLS·정책 있음, 컬럼(`newsletters.source_url`·`target_grades`·`requires_response`·`response_kind`·`response_deadline`, `notices.target_grades`·`apply_deadline`·`apply_method`, `messages.room_id`·`deleted_at`) 확인. `https://donghaeon.vercel.app` `/`·`/privacy`·`/teacher`·`/admin` 200, 상단 배지 "서버 연결됨"(미리보기 경고 사라짐) 확인 | Phase 3 |
+| 2026-12-06 | 치즈 | **`0009_grant_authenticated_on_new_tables.sql`**: 0006~0008 신규 8개 테이블에 `authenticated` GRANT가 없어 RLS 전 단계에서 `42501`이 나던 문제 수리(select·insert·update·delete 부여, anon은 계속 전면 차단, service_role 전체). 실DB 적용 후 `has_table_privilege('authenticated', …)` 8개 모두 true·`anon` false 확인. 새 테이블을 만드는 마이그레이션은 GRANT를 함께 넣는다는 규칙을 PROGRESS에 남김 | Phase 3 |
