@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import Card from './Card';
 import Pill from './Pill';
 import { isValidTime, useOfficeHours } from '../data/officeHours';
+import { useAuth } from '../state/AuthProvider';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 
 /**
@@ -12,12 +13,17 @@ import { radius, spacing, touch, typography, useColors, type Palette } from '../
  *
  * - 선생님 계정(설정 → 이 카드, `/teacher` 홈)에서 시작·종료 시각을 정한다. (기본 08:30~16:30)
  * - 근무시간 외에 학생·학부모가 개인톡을 보내면 자동 안내가 뜬다.
- * - 지금은 기기 저장이다. `0007`의 `teacher_office_hours`를 적용하면 선생님 계정 값이 된다.
+ * - 서버 모드에서는 `teacher_office_hours`(0007)에 저장되어 모든 학생·학부모에게 적용되고,
+ *   로그인 전·오프라인에서는 기기 저장값을 쓴다.
  */
 export default function OfficeHoursCard({ compact = false }: { compact?: boolean }) {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
-  const { hours, openNow, outOfOfficeNotice, setHours } = useOfficeHours();
+  const auth = useAuth();
+  const isTeacherRole = Boolean(auth.role && auth.role !== 'student' && auth.role !== 'parent');
+  const { hours, openNow, outOfOfficeNotice, setHours, mode, saving, saveError } = useOfficeHours({
+    serverSync: isTeacherRole,
+  });
   const [start, setStart] = useState(hours.start);
   const [end, setEnd] = useState(hours.end);
   const [message, setMessage] = useState<string | null>(null);
@@ -114,6 +120,8 @@ export default function OfficeHoursCard({ compact = false }: { compact?: boolean
       </View>
 
       {message ? <Text style={styles.message}>{message}</Text> : null}
+      {saving ? <Text style={styles.note}>서버에 저장하는 중…</Text> : null}
+      {saveError ? <Text style={styles.error}>{saveError}</Text> : null}
       {outOfOfficeNotice ? (
         <View style={styles.preview}>
           <Ionicons name="moon-outline" size={14} color={c.orangeOnSoft} />
@@ -125,7 +133,9 @@ export default function OfficeHoursCard({ compact = false }: { compact?: boolean
         </Text>
       )}
       <Text style={styles.note}>
-        지금은 이 기기에 저장돼요. 서버(0007)를 적용하면 선생님 계정 값으로 모든 학생에게 적용됩니다.
+        {mode === 'server'
+          ? '선생님 계정에 저장됐어요 · 모든 학생·학부모의 개인톡 화면에 적용됩니다.'
+          : '지금은 이 기기에 저장돼요. 로그인하면 선생님 계정 값으로 모든 학생에게 적용됩니다.'}
       </Text>
     </Card>
   );
@@ -222,6 +232,12 @@ function createStyles(c: Palette) {
       ...typography.footnote,
       color: c.greenOnSoft,
       marginTop: spacing.xs,
+    },
+    error: {
+      ...typography.footnote,
+      color: c.orangeOnSoft,
+      marginTop: spacing.xs,
+      lineHeight: 18,
     },
     preview: {
       flexDirection: 'row',

@@ -906,9 +906,15 @@ export async function createNotice(input: {
   title: string;
   body: string;
   authorId: string;
+  /** 0005 — 대상 학년(1~3). 비어 있으면 전 학년 대상 */
+  targetGrades?: number[] | null;
+  /** 0005 — 신청·접수 마감일 (YYYY-MM-DD) */
+  applyDeadline?: string | null;
+  /** 0005 — 신청·제출 방법 한 줄 */
+  applyMethod?: string | null;
 }): Promise<void> {
   const client = requireSupabase();
-  const { error } = await client.from('notices').insert({
+  const base = {
     school_id: input.schoolId,
     class_id: input.classId,
     scope: input.classId ? 'class' : 'school',
@@ -918,7 +924,24 @@ export async function createNotice(input: {
     attachments: [],
     published_at: new Date().toISOString(),
     author_id: input.authorId,
-  });
+  };
+  const grades = sanitizeGrades(input.targetGrades);
+  const extended = {
+    ...base,
+    target_grades: grades.length > 0 ? grades : null,
+    apply_deadline: input.applyDeadline || null,
+    apply_method: input.applyMethod?.trim() || null,
+  };
+
+  // 0005(대상 학년·신청 마감)가 적용된 서버를 먼저 시도하고,
+  // 이전 서버(없는 컬럼)에서는 기본 컬럼만으로 등록한다.
+  const first = await client.from('notices').insert(extended);
+  if (!first.error) return;
+  if (!isUnknownColumnErrorAmong(first.error, ['target_grades', 'apply_deadline', 'apply_method'])) {
+    throw first.error;
+  }
+
+  const { error } = await client.from('notices').insert(base);
   if (error) throw error;
 }
 
@@ -930,6 +953,14 @@ export async function createNewsletter(input: {
   /** 공식 홈 원문·인쇄 주소 (선택). http/https만 — 형식이 틀리면 Error */
   sourceUrl?: string | null;
   authorId: string;
+  /** 0006 — 대상 학년 배열(1~3). 값이 있으면 target_grade보다 우선 */
+  targetGrades?: number[] | null;
+  /** 0006 — 동의서·제출이 필요한 통신문인지 */
+  requiresResponse?: boolean;
+  /** 0006 — '동의' | '제출' (requiresResponse=true일 때만) */
+  responseKind?: '동의' | '제출' | null;
+  /** 0006 — 회신·제출 기한 (YYYY-MM-DD) */
+  responseDeadline?: string | null;
 }): Promise<void> {
   const client = requireSupabase();
   const sourceUrl = normalizeSourceUrl(input.sourceUrl);
@@ -941,20 +972,47 @@ export async function createNewsletter(input: {
     published_at: new Date().toISOString(),
     author_id: input.authorId,
   };
+  const grades = sanitizeGrades(input.targetGrades);
+  const requiresResponse = input.requiresResponse === true;
+  // 0006 제약: requires_response=false면 response_kind·response_deadline은 null이어야 한다.
+  const responseFields = {
+    target_grades: grades.length > 0 ? grades : null,
+    requires_response: requiresResponse,
+    response_kind: requiresResponse ? (input.responseKind ?? '동의') : null,
+    response_deadline: requiresResponse ? (input.responseDeadline || null) : null,
+  };
 
-  if (sourceUrl) {
-    // 0004(정식 컬럼)가 적용된 서버
-    const { error } = await client.from('newsletters').insert({ ...base, source_url: sourceUrl });
-    if (!error) return;
-    if (!isUnknownColumnError(error, 'source_url')) throw error;
-    // 0004 이전 서버 — attachments jsonb 한 칸에 넣어도 읽을 때 같은 주소가 나온다.
+  // 0006까지 적용된 서버 → 0006 이하 서버 순으로 내려간다.
+  // (이전 서버에서는 없는 컬럼 오류가 나면 그 계층만 버리고 다음 후보로)
+  const tiers: Record<string, unknown>[] = [
+    { ...base, ...responseFields },
+    // 0005/0006 이전: 대상 학년 배열만 있는 경우
+    { ...base, target_grades: responseFields.target_grades },
+    // 0004 이전: 기본 컬럼만
+    base,
+  ];
+  const candidates: Record<string, unknown>[] = [];
+  for (const tier of tiers) {
+    if (sourceUrl) candidates.push({ ...tier, source_url: sourceUrl });
+    candidates.push(tier);
   }
-
-  const { error } = await client.from('newsletters').insert({
+  // 0004 이전 서버 — 원문 주소를 attachments jsonb 한 칸에 넣어도 읽을 때 같은 주소가 나온다.
+  candidates.push({
     ...base,
     attachments: sourceUrl ? [sourceLinkPayload(sourceUrl)] : [],
   });
-  if (error) throw error;
+
+  let lastError: { code?: string; message?: string; details?: string | null } | null = null;
+  for (const payload of candidates) {
+    const { error } = await client.from('newsletters').insert(payload);
+    if (!error) return;
+    lastError = error;
+    // 없는 컬럼이 아니라 다른 오류(권한·형식)면 바로 알린다.
+    if (!isUnknownColumnErrorAmong(error, ['target_grades', 'requires_response', 'response_kind', 'response_deadline', 'source_url'])) {
+      throw error;
+    }
+  }
+  if (lastError) throw lastError;
 }
 
 export async function createAssessment(input: {
@@ -1111,7 +1169,7 @@ interface NewsletterRow {
 
 /** 0004 미적용 서버에서 `source_url`을 고르면 나는 '없는 컬럼' 오류인지 */
 function isUnknownColumnError(
-  error: { code?: string; message?: string; details?: string | null } | null,
+  error: { code?: string; message?: string | null; details?: string | null } | null,
   column: string,
 ): boolean {
   if (!error) return false;
@@ -1119,6 +1177,19 @@ function isUnknownColumnError(
   if (error.code === '42703') return true;
   const text = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
   return text.includes(column.toLowerCase()) && (text.includes('column') || text.includes('schema cache'));
+}
+
+/** 여러 새 컬럼 중 하나라도 서버에 없어 나는 오류인지 (마이그레이션 이전 서버 후보 판별) */
+function isUnknownColumnErrorAmong(
+  error: { code?: string; message?: string | null; details?: string | null } | null,
+  columns: string[],
+): boolean {
+  if (!error) return false;
+  if (error.code === '42703') return true;
+  return columns.some((column) => {
+    const text = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
+    return text.includes(column.toLowerCase()) && (text.includes('column') || text.includes('schema cache'));
+  });
 }
 
 const NEWSLETTER_COLUMNS = 'id, target_grade, title, body, attachments, published_at, created_at';
@@ -1178,13 +1249,16 @@ export interface NewsletterResponseRow {
 }
 
 /**
- * 0006 테이블이 없는 서버인지 — PGRST205(테이블 없음/스키마 캐시) · 42P01(undefined_table)
+ * 0006·0007 테이블이 없는 서버인지 — PGRST205(테이블 없음/스키마 캐시) · 42P01(undefined_table)
  */
-function isMissingTableError(error: { code?: string; message?: string; details?: string | null } | null): boolean {
+function isMissingTableError(
+  error: { code?: string; message?: string; details?: string | null } | null,
+  table = 'newsletter_submissions',
+): boolean {
   if (!error) return false;
   if (error.code === '42P01' || error.code === 'PGRST205') return true;
   const text = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
-  return text.includes('newsletter_submissions') && (text.includes('does not exist') || text.includes('schema cache'));
+  return text.includes(table.toLowerCase()) && (text.includes('does not exist') || text.includes('schema cache'));
 }
 
 /** 내가 동의·제출한 가정통신문 목록 */
@@ -1637,4 +1711,453 @@ export async function fetchBoardOverrides(date: string): Promise<BoardOverride[]
     room: row.room,
     note: row.note,
   }));
+}
+
+/* ------------------------------------------------------------------ *
+ * 가정통신문 동의·제출 현황 (담임·관리자) — 0006 newsletter_submissions
+ *  · RLS: 교장·교감은 학교 전체, 담임은 자기 반 학생의 제출 행만 읽는다.
+ *  · 학생 수(분모)는 내가 볼 수 있는 승인 학생 프로필에서 센다.
+ * ------------------------------------------------------------------ */
+
+export interface NewsletterStatusRow {
+  newsletterId: string;
+  title: string;
+  responseKind: '동의' | '제출';
+  responseDeadline: string | null;
+  submitted: number;
+  eligible: number;
+}
+
+/** 승인 학생의 학년 목록 — RLS가 허용한 범위(담임=담당 반, 관리자=학교 전체)만 나온다 */
+export async function fetchApprovedStudentGrades(): Promise<number[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('profiles')
+    .select('grade')
+    .eq('role', 'student')
+    .eq('status', 'approved');
+  if (error) throw error;
+  return ((data as { grade: number | null }[] | null) ?? [])
+    .map((row) => row.grade)
+    .filter((grade): grade is number => typeof grade === 'number');
+}
+
+/** 통신문별 제출 인원 수 */
+export async function fetchNewsletterSubmissionCounts(
+  newsletterIds: string[],
+): Promise<Record<string, number>> {
+  if (newsletterIds.length === 0) return {};
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('newsletter_submissions')
+    .select('newsletter_id')
+    .in('newsletter_id', newsletterIds);
+  if (error) {
+    if (isMissingTableError(error)) return {};
+    throw error;
+  }
+  const counts: Record<string, number> = {};
+  for (const row of (data as { newsletter_id: string }[] | null) ?? []) {
+    counts[row.newsletter_id] = (counts[row.newsletter_id] ?? 0) + 1;
+  }
+  return counts;
+}
+
+/**
+ * 담임·관리자용 동의·제출 현황 — 회신이 필요한 통신문만, 최근 것부터.
+ * 분모(eligible)는 내가 볼 수 있는 승인 학생 중 그 통신문 대상 학년의 수.
+ */
+export async function fetchNewsletterStatus(limit = 4): Promise<NewsletterStatusRow[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('newsletters')
+    .select('id, title, target_grades, response_kind, response_deadline, requires_response, published_at, created_at')
+    .eq('requires_response', true)
+    .order('published_at', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(limit);
+  if (error) {
+    if (isUnknownColumnErrorAmong(error, ['requires_response', 'target_grades'])) return [];
+    if (isMissingTableError(error, 'newsletters')) return [];
+    throw error;
+  }
+
+  type Row = {
+    id: string;
+    title: string;
+    target_grades: number[] | null;
+    response_kind: string | null;
+    response_deadline: string | null;
+    requires_response: boolean;
+  };
+  const rows = ((data as Row[] | null) ?? []).filter((row) => row.requires_response);
+  if (rows.length === 0) return [];
+
+  const [counts, grades] = await Promise.all([
+    fetchNewsletterSubmissionCounts(rows.map((row) => row.id)),
+    fetchApprovedStudentGrades(),
+  ]);
+
+  return rows.map((row) => {
+    const gradesForRow = sanitizeGrades(row.target_grades);
+    const eligible =
+      row.target_grades === null || gradesForRow.length === 0
+        ? grades.length
+        : grades.filter((grade) => gradesForRow.includes(grade)).length;
+    return {
+      newsletterId: row.id,
+      title: row.title,
+      responseKind: row.response_kind === '제출' ? '제출' : '동의',
+      responseDeadline: row.response_deadline ?? null,
+      submitted: counts[row.id] ?? 0,
+      eligible,
+    };
+  });
+}
+
+/* ------------------------------------------------------------------ *
+ * 선생님 개인톡 상담 시간 (teacher_office_hours — 0007)
+ *  · 학교 구성원은 같은 학교 선생님의 상담 시간을 읽고, 선생님 본인만 저장한다.
+ * ------------------------------------------------------------------ */
+
+export interface OfficeHoursRecord {
+  teacherId: string;
+  /** 'HH:MM' */
+  start: string;
+  /** 'HH:MM' */
+  end: string;
+  enabled: boolean;
+}
+
+function hhmm(value: string | null | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const match = /^(\d{1,2}):(\d{2})/.exec(value.trim());
+  if (!match) return fallback;
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
+export async function fetchTeacherOfficeHours(teacherId: string): Promise<OfficeHoursRecord | null> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('teacher_office_hours')
+    .select('teacher_id, start_time, end_time, auto_reply_enabled')
+    .eq('teacher_id', teacherId)
+    .maybeSingle();
+  if (error) {
+    if (isMissingTableError(error, 'teacher_office_hours')) return null;
+    throw error;
+  }
+  const row = data as
+    | { teacher_id: string; start_time: string; end_time: string; auto_reply_enabled: boolean }
+    | null;
+  if (!row) return null;
+  return {
+    teacherId: row.teacher_id,
+    start: hhmm(row.start_time, '08:30'),
+    end: hhmm(row.end_time, '16:30'),
+    enabled: row.auto_reply_enabled !== false,
+  };
+}
+
+/** 선생님 본인 상담 시간 저장 (teacher_office_hours upsert) */
+export async function saveTeacherOfficeHours(input: {
+  teacherId: string;
+  schoolId: string;
+  start: string;
+  end: string;
+  enabled: boolean;
+}): Promise<OfficeHoursRecord> {
+  const client = requireSupabase();
+  const payload = {
+    teacher_id: input.teacherId,
+    school_id: input.schoolId,
+    start_time: input.start,
+    end_time: input.end,
+    auto_reply_enabled: input.enabled,
+    updated_at: new Date().toISOString(),
+  };
+  const { data, error } = await client
+    .from('teacher_office_hours')
+    .upsert(payload, { onConflict: 'teacher_id' })
+    .select('teacher_id, start_time, end_time, auto_reply_enabled')
+    .single();
+  if (error) throw error;
+  const row = data as { teacher_id: string; start_time: string; end_time: string; auto_reply_enabled: boolean };
+  return {
+    teacherId: row.teacher_id,
+    start: hhmm(row.start_time, input.start),
+    end: hhmm(row.end_time, input.end),
+    enabled: row.auto_reply_enabled !== false,
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * 다중 단톡방 (chat_rooms · chat_room_members · messages.room_id — 0007)
+ *  · 반 톡(kind='class')은 기존 `messages.class_id` 경로를 그대로 쓰고,
+ *    여기서는 교사·임원·동아리·직접 만든 방을 다룬다.
+ * ------------------------------------------------------------------ */
+
+export type ChatRoomKindDb = 'class' | 'teachers' | 'leadership' | 'club' | 'custom';
+
+export interface ChatRoomSummary {
+  id: string;
+  kind: ChatRoomKindDb;
+  name: string;
+  classId: string | null;
+  memberCount: number;
+  /** 내가 이 방에서 갖는 역할 */
+  myRole: 'member' | 'owner' | 'teacher' | 'read_only';
+}
+
+/** 내가 참여(승인)한 단톡방 — 반 톡은 제외 */
+export async function fetchMyChatRooms(myId: string): Promise<ChatRoomSummary[]> {
+  const client = requireSupabase();
+  const { data: memberData, error: memberError } = await client
+    .from('chat_room_members')
+    .select('room_id, role')
+    .eq('profile_id', myId)
+    .eq('status', 'approved');
+  if (memberError) {
+    if (isMissingTableError(memberError, 'chat_room_members')) return [];
+    throw memberError;
+  }
+  const myRooms = (memberData as { room_id: string; role: ChatRoomSummary['myRole'] }[] | null) ?? [];
+  if (myRooms.length === 0) return [];
+  const roleByRoom = new Map(myRooms.map((row) => [row.room_id, row.role]));
+
+  const { data: roomData, error: roomError } = await client
+    .from('chat_rooms')
+    .select('id, kind, name, class_id, is_active')
+    .in('id', myRooms.map((row) => row.room_id))
+    .eq('is_active', true)
+    .order('created_at', { ascending: true });
+  if (roomError) {
+    if (isMissingTableError(roomError, 'chat_rooms')) return [];
+    throw roomError;
+  }
+
+  type RoomRow = { id: string; kind: ChatRoomKindDb; name: string; class_id: string | null; is_active: boolean };
+  const rooms = ((roomData as RoomRow[] | null) ?? []).filter((room) => room.kind !== 'class');
+  if (rooms.length === 0) return [];
+
+  // 방 참여자는 방 구성원이면 읽을 수 있다 (0007 room_members_select) — 인원 수만 센다.
+  const { data: countData } = await client
+    .from('chat_room_members')
+    .select('room_id')
+    .in('room_id', rooms.map((room) => room.id))
+    .eq('status', 'approved');
+  const countByRoom = new Map<string, number>();
+  for (const row of (countData as { room_id: string }[] | null) ?? []) {
+    countByRoom.set(row.room_id, (countByRoom.get(row.room_id) ?? 0) + 1);
+  }
+
+  return rooms.map((room) => ({
+    id: room.id,
+    kind: room.kind,
+    name: room.name,
+    classId: room.class_id,
+    memberCount: countByRoom.get(room.id) ?? 1,
+    myRole: roleByRoom.get(room.id) ?? 'member',
+  }));
+}
+
+type MessageJoinRow2 = {
+  id: string;
+  author_id: string;
+  body: string;
+  created_at: string;
+  deleted_at: string | null;
+  profiles?: { display_name: string | null; role: AppRole | null } | { display_name: string | null; role: AppRole | null }[] | null;
+};
+
+export async function fetchRoomMessages(roomId: string, myId: string): Promise<ChatMessage[]> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('messages')
+    .select('id, author_id, body, created_at, deleted_at, profiles!messages_author_id_fkey(display_name, role)')
+    .eq('room_id', roomId)
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true })
+    .limit(200);
+  if (error) {
+    if (isMissingTableError(error, 'messages')) return [];
+    throw error;
+  }
+  return ((data as MessageJoinRow2[] | null) ?? []).map((row) => mapMessageRow(row as MessageJoinRow, myId));
+}
+
+export async function insertRoomMessage(input: {
+  roomId: string;
+  authorId: string;
+  body: string;
+}): Promise<ChatMessage> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('messages')
+    .insert({ room_id: input.roomId, class_id: null, author_id: input.authorId, body: input.body })
+    .select('id, author_id, body, created_at, deleted_at, profiles!messages_author_id_fkey(display_name, role)')
+    .single();
+  if (error) throw error;
+  return mapMessageRow(data as MessageJoinRow, input.authorId);
+}
+
+export function subscribeToRoomMessages(roomId: string, onChange: () => void): Unsubscribe {
+  return subscribe(`messages:room:${roomId}`, (channel) =>
+    channel.on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'messages', filter: `room_id=eq.${roomId}` },
+      () => onChange(),
+    ),
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 선생님 1:1 개인톡 (direct_messages — 0007)
+ *  · 보낸 사람·받는 사람만 읽는다. 교사·관리자도 남의 개인톡은 열 수 없다.
+ * ------------------------------------------------------------------ */
+
+export interface DirectPeer {
+  id: string;
+  name: string;
+  /** 방 이름 아래 설명 — '수학'·'담임 · 2학년 1반' */
+  subject: string;
+}
+
+/**
+ * 1:1 개인톡을 열 수 있는 선생님.
+ *  - 우리 반 담임(classes.homeroom_teacher_id)과 이미 대화한 상대만 나온다.
+ *  - 학생은 같은 반 구성원의 프로필만 읽을 수 있어(0003 profiles_select_classmate),
+ *    담임 선생님 프로필은 읽히고 다른 반 선생님은 이름 없이 나오지 않는다.
+ */
+export async function fetchDirectPeers(classId: string | null, myId: string): Promise<DirectPeer[]> {
+  const client = requireSupabase();
+  const ids = new Set<string>();
+
+  if (classId) {
+    const { data } = await client
+      .from('classes')
+      .select('homeroom_teacher_id')
+      .eq('id', classId)
+      .maybeSingle();
+    const homeroom = (data as { homeroom_teacher_id: string | null } | null)?.homeroom_teacher_id;
+    if (homeroom && homeroom !== myId) ids.add(homeroom);
+  }
+
+  const { data: existing, error: dmError } = await client
+    .from('direct_messages')
+    .select('sender_id, recipient_id')
+    .or(`sender_id.eq.${myId},recipient_id.eq.${myId}`)
+    .limit(200);
+  if (!dmError) {
+    for (const row of (existing as { sender_id: string; recipient_id: string }[] | null) ?? []) {
+      const peer = row.sender_id === myId ? row.recipient_id : row.sender_id;
+      if (peer && peer !== myId) ids.add(peer);
+    }
+  }
+
+  if (ids.size === 0) return [];
+  const { data: profiles, error } = await client
+    .from('profiles')
+    .select('id, display_name, subject, role')
+    .in('id', [...ids]);
+  if (error) {
+    if (isMissingTableError(error, 'profiles')) return [];
+    throw error;
+  }
+  type Row = { id: string; display_name: string | null; subject: string | null; role: AppRole };
+  return ((profiles as Row[] | null) ?? []).map((row) => ({
+    id: row.id,
+    name: row.display_name ? `${row.display_name} 선생님` : '선생님',
+    subject: row.subject ?? (row.role === 'homeroom_teacher' ? '담임' : '교과'),
+  }));
+}
+
+interface DirectMessageRow {
+  id: string;
+  sender_id: string;
+  recipient_id: string;
+  body: string;
+  created_at: string;
+}
+
+function mapDirectRow(row: DirectMessageRow, myId: string, peerName: string, myName: string): ChatMessage {
+  const isMine = row.sender_id === myId;
+  return {
+    id: row.id,
+    authorId: row.sender_id,
+    authorName: isMine ? myName : peerName,
+    role: 'teacher',
+    text: row.body,
+    createdAt: timeFromTimestamp(row.created_at),
+    isMine,
+  };
+}
+
+export async function fetchDirectMessages(input: {
+  peerId: string;
+  myId: string;
+  peerName: string;
+  myName: string;
+}): Promise<ChatMessage[]> {
+  const client = requireSupabase();
+  const { peerId, myId } = input;
+  const { data, error } = await client
+    .from('direct_messages')
+    .select('id, sender_id, recipient_id, body, created_at')
+    .or(
+      `and(sender_id.eq.${myId},recipient_id.eq.${peerId}),and(sender_id.eq.${peerId},recipient_id.eq.${myId})`,
+    )
+    .is('deleted_at', null)
+    .order('created_at', { ascending: true })
+    .limit(200);
+  if (error) {
+    if (isMissingTableError(error, 'direct_messages')) return [];
+    throw error;
+  }
+  return ((data as DirectMessageRow[] | null) ?? []).map((row) =>
+    mapDirectRow(row, myId, input.peerName, input.myName),
+  );
+}
+
+export async function insertDirectMessage(input: {
+  peerId: string;
+  myId: string;
+  peerName: string;
+  myName: string;
+  body: string;
+  schoolId: string;
+}): Promise<ChatMessage> {
+  const client = requireSupabase();
+  const { data, error } = await client
+    .from('direct_messages')
+    .insert({
+      school_id: input.schoolId,
+      sender_id: input.myId,
+      recipient_id: input.peerId,
+      body: input.body,
+    })
+    .select('id, sender_id, recipient_id, body, created_at')
+    .single();
+  if (error) throw error;
+  return mapDirectRow(data as DirectMessageRow, input.myId, input.peerName, input.myName);
+}
+
+export function subscribeToDirectMessages(
+  peerId: string,
+  myId: string,
+  onChange: () => void,
+): Unsubscribe {
+  return subscribe(`direct_messages:${myId}:${peerId}`, (channel) =>
+    channel
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'direct_messages', filter: `sender_id=eq.${myId}` },
+        () => onChange(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'direct_messages', filter: `recipient_id=eq.${myId}` },
+        () => onChange(),
+      ),
+  );
 }
