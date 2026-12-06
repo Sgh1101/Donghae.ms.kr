@@ -180,4 +180,4 @@
 | 2026-12-06 | 치즈 | 공개 저장소 대비 샘플 학교 정보 일반화(한빛중학교 · 2학년 1반 · 가상 지역) 및 공개 전 커밋 히스토리 정리, `tsc --noEmit` 0건 | Phase 1 |
 | 2026-12-06 | 치즈 | 부산 지역 중학교 홈페이지 공개 구조 조사(게시판·가정통신문 첨부·급식 알레르기·학사일정·학년 게시판 접근성) → 시간표 포함 올인원 기능 명세를 Phase 2·3에 반영 | Phase 2·3 |
 | 2026-12-06 | 치즈 | 공개 저장소 `Sgh1101/Donghae.ms.kr`에 `main` 푸시 완료(`18128cd`), README·AGENTS·PROGRESS의 저장소 링크 갱신 | Phase 1 |
-| 2026-12-06 | 치즈 | Apple HIG v2 적용(`feat/apple-hig-v2`): 토큰 v2(`#F2F2F7`·다크 팔레트·`useColors()`·텍스트/터치 토큰), 컴포넌트 6종 교체(알약 대비 4.5:1·inset 구분선·눌림 하이라이트), 탭바 safe-area, 44pt 터치, 입력창 `minHeight`, 여백선 16pt 통일, `expo-system-ui`·`userInterfaceStyle: automatic` | Phase 1·2 |
+| 2026-12-06 | 치즈 | Apple HIG v2 적용(`feat/apple-hig-v2`): 토큰 v2(`#F2F2F7`·다크 팔레트·`useColors()`·텍스트/터치 토큰), 컴포넌트 6종 교체(알약 대비 4.5:1·inset 구분선·눌림 하이라이트), 탭바 safe-area, 44pt 터치, 입력창 `minHeight`, 여백선 16pt 통일, `expo-system-ui`·`userInterfaceStyle: automatic` (#1) | Phase 1·2 |
