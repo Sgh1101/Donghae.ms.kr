@@ -195,4 +195,4 @@
 | 2026-12-06 | 치즈 | 공개 저장소 `Sgh1101/Donghae.ms.kr`에 `main` 푸시 완료(`18128cd`), README·AGENTS·PROGRESS의 저장소 링크 갱신 | Phase 1 |
 | 2026-12-06 | 치즈 | Apple HIG v2 적용(`feat/apple-hig-v2`): 토큰 v2(`#F2F2F7`·다크 팔레트·`useColors()`·텍스트/터치 토큰), 컴포넌트 6종 교체(알약 대비 4.5:1·inset 구분선·눌림 하이라이트), 탭바 safe-area, 44pt 터치, 입력창 `minHeight`, 여백선 16pt 통일, `expo-system-ui`·`userInterfaceStyle: automatic` (#1) | Phase 1·2 |
 | 2026-12-06 | 치즈 | 시간표 화면(`feat/timetable-screen`): `시간표` 탭·오늘 카드·요일별 목록·주간 그리드·상세 시트, `TimetableProvider`(임시시간표 상태), `utils/timetable.ts` 관리자>NEIS 병합, 설정 탭 변경 등록/삭제 | Phase 2 |
-| 2026-12-06 | 치즈 | 앱 이름 `동해온 (Donghae On)` 반영 · `반 톡` 탭(말풍선·고정 공지·신고/차단/관리자 삭제) · D-day 알약·진행바 대비 보정 (`#4`) | Phase 2 |
+| 2026-12-06 | 치즈 | 앱 이름 `동해온 (Donghae On)` 반영 · `반 톡` 탭(말풍선·고정 공지·신고/차단/관리자 삭제) · D-day 알약·진행바 대비 보정 (#3) | Phase 2 |
