@@ -49,7 +49,7 @@
 
 ## 3. DB 구조 — 마이그레이션 `0001`~`0013`
 
-적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 적용되어 있다는 치즈 기록**이 있습니다(2026-12-06 23:0x KST). **`0013`은 저장소에만 있고 실DB에 적용하지 않았습니다.**
+적용 순서대로 실행합니다(`supabase/migrations/`). 실DB(`cvkugxeetvllepddvlqi`)에는 **0001~0012 + `seed_donghae.sql`이 적용되어 있다는 치즈 기록**이 있습니다(2026-12-06 23:0x KST). **`0013`은 PR #43으로 `main`에 머지됐지만 실DB에 적용하지 않았습니다**(2026-12-07). 트리거 보강은 실DB 미적용 상태라 같은 파일에서 했습니다 — 다른 서버에 이미 옛 `0013`을 적용한 경우에만 아래 세 문장을 따로 실행해야 합니다(`guard_notice_question_update` 함수 재생성 + `revoke ... from authenticated`).
 
 | 파일 | 내용 | 핵심 |
 | --- | --- | --- |
@@ -65,7 +65,7 @@
 | `0010_newsletter_teacher_select.sql` | 가정통신문 열람 보완 | 승인된 교사는 학년과 무관하게 학교 가정통신문 읽기(추가 정책, 실DB 적용 완료) |
 | `0011_message_identity_guard.sql` | 반 톡 메시지 신원 고정 (PR #37, 구 `0010`) | `messages` UPDATE 권한을 `body`·`deleted_at`·`deleted_by`로만 남김. 작성자는 숨겨지지 않은 자기 글 본문만 수정, 숨김은 담당 교사·관리자만. `guard_message_update()` BEFORE UPDATE 트리거가 `class_id`·`author_id`·`room_id`·`created_at` 변경을 거절 |
 | `0012_class_list_scope.sql` | 반 목록·소속 신청 범위 (PR #37, 구 `0011`) | `classes_select`: 학교 관리자 전체, 그 외 승인된 소속 반만. `memberships_insert_self`: 자기 학교의 신청 반(`requested_class_id`)만 pending 허용. 실DB 적용 중 `school_id` 모호성(42702)을 `memberships.school_id`로 명시해 수정 |
-| `0013_notice_questions.sql` | 공지 Q&A (이슈 #41, 실DB 미적용) | `notice_questions`·`notice_question_reports`. 작성자는 본문·자기 숨김만. 반·작성자 변경은 컬럼 권한과 `guard_notice_question_update`가 거절. 답변은 담당 교사 칸만 있고 화면은 아직 없음 |
+| `0013_notice_questions.sql` | 공지 Q&A (이슈 #41, PR #43 머지 · 실DB 미적용) | `notice_questions`·`notice_question_reports`. 작성자는 본문·자기 숨김만, 담당 교사·관리자는 답변·숨김만(남의 본문 수정 불가). 반·작성자 변경과 답변 뒤 본문 수정은 컬럼 권한·RLS·`guard_notice_question_update`가 거절. `auth.uid()`가 없는 service_role·psql은 통과. 교사 답변 화면은 `/teacher` **질문 답변** 탭·`/admin` **질문 답변** 메뉴(`TeacherQaPanel`) |
 
 **규칙**
 - **새 테이블을 만드는 마이그레이션은 GRANT도 함께 넣는다.** 0001이 테이블 이름을 하나씩 적어 권한을 준 탓에, 0006~0008 테이블은 RLS 정책이 있어도 `42501 permission denied`가 났고 0009에서 고쳤다.
@@ -145,7 +145,7 @@
    - **`0010_newsletter_teacher_select.sql` 적용 완료** — 담임 화면의 회신 현황이 학년 대상 통신문까지 집계된다. 미적용 서버에서는 학교 전체 대상만 보인다(오류는 나지 않음).
    - 학부모(`parent`)는 프로필 `grade`가 null이라 학년 대상 통신문이 아직 보이지 않는다 — 자녀 반 학년(`memberships → classes.grade`)으로 비교하는 정책 보완이 다음 후보다.
 2. **첨부 파일** — `Supabase Storage` 버킷 + `notices.attachments` 업로드/미리보기. 지금은 파일 정보만 표시.
-3. **공지 Q&A 서버 저장** — `0013_notice_questions.sql`이 저장소에 있다. 실DB 적용 전. 앱은 승인된 소속 반이면 서버만 읽고, 표가 없으면 빈 목록이다. 답변 작성 화면은 없다.
+3. **공지 Q&A 서버 저장** — `0013_notice_questions.sql`이 `main`에 있고(PR #43) 실DB 적용 전이다. 앱은 승인된 소속 반이면 서버만 읽고, 표가 없으면 빈 목록이다. 교사·관리자 답변 화면은 붙었다(`TeacherQaPanel`). 남은 것: Realtime 구독·포커스 재조회, `.limit(100)` 페이지네이션, 신고 중복 문구.
 4. **EAS** — `eas build:configure` → `extra.eas.projectId` → 12명×14일 클로즈드 테스트.
 5. **Confirm email 결정** — 켜져 있으면 학번 내부 이메일(`@donghaeon.local`)로 로그인할 수 없다. 실제 이메일을 받거나 Auth에서 끈다.
 6. **개인정보 문구 확정** — 학교 확인 후 `/privacy`·스토어 등록.
