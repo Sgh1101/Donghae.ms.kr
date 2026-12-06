@@ -1,90 +1,310 @@
 /**
- * ClassBoard 디자인 토큰
- * 애플 iOS 톤: 화이트/라이트그레이 배경, 흰 카드, 둥근 모서리, 포인트 블루.
- * 모든 화면은 이 파일의 값만 사용하고, 색을 하드코딩하지 않습니다.
+ * ClassBoard 디자인 토큰 v2
+ *
+ * 기준 문서: Apple Human Interface Guidelines (2026-12 확인)
+ *  - Color       https://developer.apple.com/design/human-interface-guidelines/color
+ *  - Typography  https://developer.apple.com/design/human-interface-guidelines/typography
+ *  - Accessibility https://developer.apple.com/design/human-interface-guidelines/accessibility
+ *  - Dark Mode   https://developer.apple.com/design/human-interface-guidelines/dark-mode
+ *
+ * 원칙
+ *  1. 값은 이 파일에서만 정의한다. 화면·컴포넌트에 hex·radius·fontSize를 쓰지 않는다.
+ *  2. 색은 "역할(semantic)"로 이름 붙인다. iOS의 label / secondaryLabel / separator /
+ *     systemGroupedBackground 같은 의미 단위를 그대로 옮겼다.
+ *  3. 라이트/다크 두 벌을 제공한다. 앱 안에 별도 다크모드 스위치를 두지 않고
+ *     기기 설정(useColorScheme)을 따른다. (HIG: Dark Mode — 앱 전용 설정 지양)
+ *  4. 기존 palette 표기는 라이트 팔레트 별칭으로 남겨 Phase 1 코드가 그대로 동작한다.
+ *
+ * 값 출처 메모
+ *  - hex는 iOS 시스템 컬러의 라이트/다크 값(참고용). iOS 빌드에서는 가능하면
+ *    PlatformColor/DynamicColorIOS로 시스템 컬러를 직접 쓰는 편이 좋다(HIG: 색 하드코딩 지양).
+ *  - Android는 시스템 컬러 API가 없으므로 의미별 hex 토큰이 현실적인 대안이다.
  */
 
-export const palette = {
-  background: '#F5F5F7',
-  card: '#FFFFFF',
-  cardPressed: '#EFEFF4',
-  text: '#1C1C1E',
-  secondaryText: '#6E6E73',
-  tertiaryText: '#8E8E93',
-  separator: '#E5E5EA',
-  hairline: '#D9D9DE',
-  blue: '#007AFF',
-  blueSoft: '#EAF3FF',
-  green: '#34C759',
-  greenSoft: '#EAF9EE',
-  orange: '#FF9500',
-  orangeSoft: '#FFF4E5',
-  red: '#FF3B30',
-  redSoft: '#FFECEB',
-  purple: '#AF52DE',
-  purpleSoft: '#F6ECFB',
-  white: '#FFFFFF',
-} as const;
+import { useColorScheme } from 'react-native';
 
+export interface Palette {
+  /** 화면 바탕 (iOS systemGroupedBackground) */
+  background: string;
+  /** 카드·셀 (secondarySystemGroupedBackground) */
+  card: string;
+  /** 카드가 아니라 한 단계 들어간 면 (입력창, 답변 박스 바탕) */
+  surface: string;
+  /** 누른 상태 하이라이트 (systemFill) */
+  cardPressed: string;
+  /** 본문 글자 (label) */
+  text: string;
+  /** 보조 글자 (secondaryLabel 계열, 4.5:1 확보) */
+  secondaryText: string;
+  /** 3차 글자 — 꼭 읽지 않아도 되는 곳에만. 작은 글자 본문에는 쓰지 않는다. */
+  tertiaryText: string;
+  /** 구분선 (separator) */
+  separator: string;
+  /** 구분선보다 진한 테두리 (opaqueSeparator) */
+  hairline: string;
+  /** 진행바 트랙·체크박스 테두리 같은 도형 채움 (systemFill) */
+  fill: string;
+  /** 포인트 컬러 (systemBlue) */
+  blue: string;
+  green: string;
+  orange: string;
+  red: string;
+  purple: string;
+  /** 배지·알약의 옅은 바탕 */
+  blueSoft: string;
+  greenSoft: string;
+  orangeSoft: string;
+  redSoft: string;
+  purpleSoft: string;
+  /** 옅은 바탕 위 글자 — 4.5:1 이상 확보한 값 */
+  blueOnSoft: string;
+  greenOnSoft: string;
+  orangeOnSoft: string;
+  redOnSoft: string;
+  purpleOnSoft: string;
+  /** 꽉 찬 배지 바탕 — 흰 글자와 5:1 이상 나오도록 조정한 값 */
+  blueSolid: string;
+  greenSolid: string;
+  orangeSolid: string;
+  redSolid: string;
+  purpleSolid: string;
+  graySolid: string;
+  white: string;
+}
+
+export const paletteLight: Palette = {
+  background: '#F2F2F7', // systemGroupedBackground (light)
+  card: '#FFFFFF', // secondarySystemGroupedBackground (light)
+  surface: '#EFEFF4', // 입력창·답변 박스 등 한 단계 들어간 면
+  cardPressed: 'rgba(120, 120, 128, 0.20)', // systemFill (light)
+  text: '#1C1C1E',
+  secondaryText: '#6E6E73', // 흰 바탕 5.07:1, 회색 바탕 4.54:1
+  tertiaryText: '#8E8E93', // 장식·아이콘용. 본문 캡션에는 secondaryText 사용
+  separator: 'rgba(60, 60, 67, 0.29)', // system separator (light)
+  hairline: '#C7C7CC', // systemGray4 (light)
+  fill: 'rgba(120, 120, 128, 0.16)',
+  blue: '#007AFF',
+  green: '#34C759',
+  orange: '#FF9500',
+  red: '#FF3B30',
+  purple: '#AF52DE',
+  blueSoft: '#EAF3FF',
+  greenSoft: '#EAF9EE',
+  orangeSoft: '#FFF4E5',
+  redSoft: '#FFECEB',
+  purpleSoft: '#F6ECFB',
+  blueOnSoft: '#0062CC', // 5.18:1 on blueSoft
+  greenOnSoft: '#1A7F37', // 4.66:1 on greenSoft
+  orangeOnSoft: '#9A5B00', // 4.99:1 on orangeSoft
+  redOnSoft: '#C4271D', // 5.05:1 on redSoft
+  purpleOnSoft: '#8E3DC0', // 5.12:1 on purpleSoft
+  blueSolid: '#0062CC', // 흰 글자 5.80:1
+  greenSolid: '#1A7F37', // 흰 글자 5.08:1
+  orangeSolid: '#9A5B00', // 흰 글자 5.43:1
+  redSolid: '#C4271D', // 흰 글자 5.75:1
+  purpleSolid: '#8E3DC0', // 흰 글자 5.87:1
+  graySolid: '#6E6E73', // 흰 글자 5.07:1
+  white: '#FFFFFF',
+};
+
+export const paletteDark: Palette = {
+  background: '#000000', // systemGroupedBackground (dark)
+  card: '#1C1C1E', // secondarySystemGroupedBackground (dark)
+  surface: '#2C2C2E', // tertiarySystemGroupedBackground (dark)
+  cardPressed: 'rgba(120, 120, 128, 0.36)', // systemFill (dark)
+  text: '#FFFFFF',
+  secondaryText: 'rgba(235, 235, 245, 0.60)', // secondaryLabel (dark)
+  tertiaryText: 'rgba(235, 235, 245, 0.30)', // tertiaryLabel (dark)
+  separator: 'rgba(84, 84, 88, 0.60)', // separator (dark)
+  hairline: '#3A3A3C', // systemGray4 (dark)
+  fill: 'rgba(120, 120, 128, 0.32)',
+  blue: '#0A84FF',
+  green: '#30D158',
+  orange: '#FF9F0A',
+  red: '#FF453A',
+  purple: '#BF5AF2',
+  blueSoft: 'rgba(10, 132, 255, 0.20)',
+  greenSoft: 'rgba(48, 209, 88, 0.20)',
+  orangeSoft: 'rgba(255, 159, 10, 0.20)',
+  redSoft: 'rgba(255, 69, 58, 0.20)',
+  purpleSoft: 'rgba(191, 90, 242, 0.20)',
+  blueOnSoft: '#64D2FF', // 어두운 바탕 위 옅은 파랑에 얹는 글자
+  greenOnSoft: '#5BE37D',
+  orangeOnSoft: '#FFB340',
+  redOnSoft: '#FF6961',
+  purpleOnSoft: '#DA8FFF',
+  blueSolid: '#0062CC',
+  greenSolid: '#1A7F37',
+  orangeSolid: '#9A5B00',
+  redSolid: '#C4271D',
+  purpleSolid: '#8E3DC0',
+  graySolid: '#6E6E73',
+  white: '#FFFFFF',
+};
+
+/** 기존 코드 호환용 (라이트 고정). 새 코드는 useColors()를 쓴다. */
+export const palette = paletteLight;
+
+/** 기기 다크모드 설정에 따라 팔레트를 돌려준다. */
+export function useColors(): Palette {
+  return useColorScheme() === 'dark' ? paletteDark : paletteLight;
+}
+
+/**
+ * 간격 — 8pt 그리드.
+ * Phase 1 이름(md=16, lg=20, xl=28, xxl=40)은 그대로 두고 12/24/32 단계를 채웠다.
+ */
 export const spacing = {
+  xxs: 2,
   xs: 4,
   sm: 8,
+  s12: 12,
   md: 16,
   lg: 20,
+  s24: 24,
   xl: 28,
+  s32: 32,
   xxl: 40,
+  /** 화면 좌우 여백 (iOS 표준 16pt) */
+  gutter: 16,
 } as const;
 
 export const radius = {
+  /** 입력창·작은 버튼 */
   sm: 10,
+  /** 카드 안에 들어가는 박스(답변 등) */
   md: 14,
+  /** 카드 */
   lg: 20,
+  /** 큰 시트·모달 */
   xl: 26,
   pill: 999,
 } as const;
 
+/** iOS는 연속 곡률(squircle)을 쓴다. iOS 16+ / RN 0.73+에서만 적용되고 Android는 무시된다. */
+export const corner = { borderCurve: 'continuous' as const };
+
+/**
+ * iOS Dynamic Type 텍스트 스타일 (Large = 기본 크기 기준)
+ * size / lineHeight / weight 는 HIG Typography 표의 값.
+ * 강조(emphasized)가 필요하면 같은 스타일에 fontWeight를 올려 쓴다.
+ */
 export const typography = {
+  /** Large Title 34 / 41 */
   largeTitle: {
     fontSize: 34,
+    lineHeight: 41,
     fontWeight: '700' as const,
-    letterSpacing: -0.6,
+    letterSpacing: 0, // Apple 표 +0.4pt(SF Pro 전제). Roboto에서는 0
   },
+  /** Title 1 28 / 34 */
+  title1: {
+    fontSize: 28,
+    lineHeight: 34,
+    fontWeight: '700' as const,
+    letterSpacing: 0, // Apple 표 +0.38pt
+  },
+  /** Title 2 22 / 28 */
+  title2: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: '700' as const,
+    letterSpacing: -0.2, // Apple 표 -0.26pt
+  },
+  /** Title 2 별칭 — Phase 1 코드 호환 (typography.title) */
   title: {
     fontSize: 22,
+    lineHeight: 28,
     fontWeight: '700' as const,
-    letterSpacing: -0.3,
+    letterSpacing: -0.2, // Apple 표 -0.26pt
   },
+  /** Title 3 20 / 25 */
+  title3: {
+    fontSize: 20,
+    lineHeight: 25,
+    fontWeight: '600' as const,
+    letterSpacing: -0.3, // Apple 표 -0.45pt
+  },
+  /** Headline 17 / 22 (Semibold) */
   headline: {
     fontSize: 17,
+    lineHeight: 22,
     fontWeight: '600' as const,
+    letterSpacing: -0.2, // Apple 표 -0.41pt
   },
+  /** Body 17 / 22 */
   body: {
-    fontSize: 16,
+    fontSize: 17,
+    lineHeight: 22,
     fontWeight: '400' as const,
-    lineHeight: 23,
+    letterSpacing: -0.2, // Apple 표 -0.41pt
   },
+  /** Callout 16 / 21 */
+  callout: {
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '400' as const,
+    letterSpacing: -0.2,
+  },
+  /** Subheadline 15 / 20 */
   subhead: {
     fontSize: 15,
+    lineHeight: 20,
     fontWeight: '400' as const,
-    lineHeight: 21,
+    letterSpacing: -0.1,
   },
+  /** Footnote 13 / 18 */
   footnote: {
     fontSize: 13,
-    fontWeight: '400' as const,
     lineHeight: 18,
+    fontWeight: '400' as const,
+    letterSpacing: 0,
   },
+  /** Caption 1 12 / 16 */
   caption: {
     fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '400' as const,
+    letterSpacing: 0,
+  },
+  /** Caption 1 강조 — 배지·라벨용 */
+  captionBold: {
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: '600' as const,
-    letterSpacing: 0.2,
+    letterSpacing: 0,
+  },
+  /** Caption 2 11 / 13 — 앱에서 쓸 수 있는 가장 작은 크기 */
+  caption2: {
+    fontSize: 11,
+    lineHeight: 13,
+    fontWeight: '400' as const,
+    letterSpacing: 0.07,
   },
 } as const;
 
-/** 카드 그림자: iOS는 shadow, Android는 elevation */
+/** 카드 그림자 — iOS는 그림자를 거의 쓰지 않는다. Android elevation만 사용. */
 export const shadow = {
   shadowColor: '#000000',
-  shadowOpacity: 0.06,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-  elevation: 2,
+  shadowOpacity: 0.04,
+  shadowRadius: 8,
+  shadowOffset: { width: 0, height: 2 },
+  elevation: 1,
+} as const;
+
+/** 터치 영역 (HIG Accessibility: iOS 기본 44x44pt, 최소 28x28pt) */
+export const touch = {
+  min: 44,
+  minCompact: 28,
+  /** 아이콘만 있는 버튼에 줄 hitSlop (44 - 아이콘 크기)/2 이상 */
+  hitSlop: 12,
+} as const;
+
+/** 인라인 아이콘 크기 — 글자 스타일과 짝을 맞춘다 (SF Symbols가 텍스트에 정렬되는 방식) */
+export const iconSize = {
+  caption: 13,
+  footnote: 15,
+  body: 17,
+  title: 20,
+  tab: 25,
 } as const;

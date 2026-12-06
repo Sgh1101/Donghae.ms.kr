@@ -1,13 +1,14 @@
-import React from 'react';
-import { Platform } from 'react-native';
+import React, { useMemo } from 'react';
+import { StyleSheet, useColorScheme } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import AdminScreen from '../screens/AdminScreen';
 import ClassScreen from '../screens/ClassScreen';
 import SchoolScreen from '../screens/SchoolScreen';
-import { palette } from '../theme';
+import { typography, useColors } from '../theme';
 
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -19,37 +20,47 @@ const TAB_ICONS: Record<string, { active: IoniconsName; inactive: IoniconsName }
   Admin: { active: 'settings', inactive: 'settings-outline' },
 };
 
-const navigationTheme = {
-  ...DefaultTheme,
-  colors: {
-    ...DefaultTheme.colors,
-    background: palette.background,
-    card: palette.card,
-    text: palette.text,
-    primary: palette.blue,
-    border: palette.separator,
-  },
-};
-
 export default function RootTabs() {
+  const insets = useSafeAreaInsets();
+  const c = useColors();
+  const scheme = useColorScheme();
+  const navigationTheme = useMemo(
+    () => ({
+      ...DefaultTheme,
+      dark: scheme === 'dark',
+      colors: {
+        ...DefaultTheme.colors,
+        background: c.background,
+        card: c.card,
+        text: c.text,
+        primary: c.blue,
+        border: c.separator,
+      },
+    }),
+    [c, scheme],
+  );
+
   return (
     <NavigationContainer theme={navigationTheme}>
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
-          tabBarActiveTintColor: palette.blue,
-          tabBarInactiveTintColor: palette.tertiaryText,
+          tabBarActiveTintColor: c.blue,
+          tabBarInactiveTintColor: c.tertiaryText,
           tabBarStyle: {
-            backgroundColor: palette.card,
-            borderTopColor: palette.separator,
-            borderTopWidth: 0.5,
-            height: Platform.OS === 'ios' ? 88 : 62,
-            paddingTop: 6,
-            paddingBottom: Platform.OS === 'ios' ? 28 : 8,
+            backgroundColor: c.card,
+            borderTopColor: c.separator,
+            borderTopWidth: StyleSheet.hairlineWidth,
+            // iOS 표준 탭바 49pt + 기기 하단 안전영역.
+            // 높이를 직접 주면 React Navigation이 insets.bottom을 더하지 않으므로 직접 포함한다.
+            // (targetSdk 36 = Android 15 edge-to-edge, 3버튼 내비게이션에서 라벨이 시스템 바에 가리는 문제)
+            height: 49 + insets.bottom,
+            paddingTop: 4,
+            paddingBottom: insets.bottom,
           },
           tabBarLabelStyle: {
-            fontSize: 11,
-            fontWeight: '600',
+            ...typography.caption2,
+            fontWeight: '500',
           },
           tabBarIcon: ({ color, size, focused }) => {
             const icons = TAB_ICONS[route.name] ?? TAB_ICONS.School;
@@ -65,7 +76,7 @@ export default function RootTabs() {
       >
         <Tab.Screen name="School" component={SchoolScreen} options={{ title: '우리 학교' }} />
         <Tab.Screen name="Class" component={ClassScreen} options={{ title: '우리 반' }} />
-        <Tab.Screen name="Admin" component={AdminScreen} options={{ title: '관리자·설정' }} />
+        <Tab.Screen name="Admin" component={AdminScreen} options={{ title: '설정' }} />
       </Tab.Navigator>
     </NavigationContainer>
   );

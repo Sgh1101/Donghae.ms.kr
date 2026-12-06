@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -16,7 +16,8 @@ import Pill from '../components/Pill';
 import ProgressBar from '../components/ProgressBar';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
-import { palette, radius, spacing, typography } from '../theme';
+import { schoolProfile } from '../data/sample';
+import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 
 type NotifyKey = 'meal' | 'assignment' | 'academic' | 'qa';
 
@@ -28,6 +29,8 @@ const NOTIFY_ROWS: { key: NotifyKey; title: string; subtitle: string }[] = [
 ];
 
 export default function AdminScreen() {
+  const c = useColors();
+  const styles = useMemo(() => createStyles(c), [c]);
   const [adminCode, setAdminCode] = useState('');
   const [notify, setNotify] = useState<Record<NotifyKey, boolean>>({
     meal: true,
@@ -43,23 +46,23 @@ export default function AdminScreen() {
   const handleAdminLogin = () => {
     Alert.alert(
       '관리자 모드',
-      '관리자 코드 확인은 Phase 3에서 서버와 함께 연결됩니다. 지금은 화면 미리보기만 가능합니다.',
+      '관리자 코드 확인은 정식 버전에서 서버와 함께 연결됩니다. 지금은 화면 미리보기만 가능합니다.',
       [{ text: '확인', style: 'cancel' }],
     );
     void adminCode;
   };
 
   const showComingSoon = (title: string) => {
-    Alert.alert(title, '이 기능은 Phase 3에서 관리자 서버와 함께 열립니다.');
+    Alert.alert(title, '이 기능은 정식 버전에서 관리자 서버와 함께 열립니다.');
   };
 
   return (
-    <Screen title="관리자·설정" subtitle="선생님·반장 모드와 앱 설정">
+    <Screen title="설정" subtitle="선생님·반장 모드와 앱 설정">
       {/* 관리자 모드 */}
       <Card style={styles.adminCard}>
         <View style={styles.adminHeader}>
           <View style={styles.adminIcon}>
-            <Ionicons name="key" size={18} color={palette.blue} />
+            <Ionicons name="key" size={18} color={c.blue} />
           </View>
           <View style={styles.adminTextBlock}>
             <Text style={styles.adminTitle}>관리자 모드</Text>
@@ -73,7 +76,7 @@ export default function AdminScreen() {
             value={adminCode}
             onChangeText={setAdminCode}
             placeholder="관리자 코드"
-            placeholderTextColor={palette.tertiaryText}
+            placeholderTextColor={c.secondaryText}
             secureTextEntry
             autoCapitalize="none"
             autoCorrect={false}
@@ -122,7 +125,7 @@ export default function AdminScreen() {
       </Card>
 
       {/* 알림 설정 */}
-      <SectionHeader title="알림 설정" caption="기기 알림은 Phase 3에서 연결" />
+      <SectionHeader title="알림 설정" caption="기기 알림은 곧 켜질 예정이에요" />
       <Card>
         {NOTIFY_ROWS.map((row, index) => (
           <View
@@ -136,8 +139,9 @@ export default function AdminScreen() {
             <Switch
               value={notify[row.key]}
               onValueChange={() => toggleNotify(row.key)}
-              trackColor={{ false: '#E5E5EA', true: palette.green }}
-              ios_backgroundColor="#E5E5EA"
+              trackColor={{ false: c.fill, true: c.green }}
+              thumbColor={c.white}
+              ios_backgroundColor={c.fill}
               accessibilityLabel={row.title}
             />
           </View>
@@ -145,7 +149,7 @@ export default function AdminScreen() {
       </Card>
 
       {/* 출시 준비 */}
-      <SectionHeader title="Play 스토어 출시 준비" caption="Phase 4 · 5" />
+      <SectionHeader title="Play 스토어 출시 준비" caption="출시까지 남은 일" />
       <Card>
         <View style={styles.releaseHeader}>
           <View>
@@ -157,19 +161,19 @@ export default function AdminScreen() {
         <ProgressBar value={0} />
         <View style={styles.checkList}>
           <View style={styles.checkItem}>
-            <Ionicons name="checkmark-circle" size={16} color={palette.green} />
+            <Ionicons name="checkmark-circle" size={16} color={c.green} />
             <Text style={styles.checkText}>targetSdkVersion 36 설정 (expo-build-properties)</Text>
           </View>
           <View style={styles.checkItem}>
-            <Ionicons name="checkmark-circle" size={16} color={palette.green} />
+            <Ionicons name="checkmark-circle" size={16} color={c.green} />
             <Text style={styles.checkText}>공지 Q&A 신고 · 차단 버튼 UI</Text>
           </View>
           <View style={styles.checkItem}>
-            <Ionicons name="ellipse-outline" size={16} color={palette.hairline} />
+            <Ionicons name="ellipse-outline" size={16} color={c.tertiaryText} />
             <Text style={styles.checkTextPending}>개인정보처리방침 · 데이터 안전 작성</Text>
           </View>
           <View style={styles.checkItem}>
-            <Ionicons name="ellipse-outline" size={16} color={palette.hairline} />
+            <Ionicons name="ellipse-outline" size={16} color={c.tertiaryText} />
             <Text style={styles.checkTextPending}>14일 테스트 후 프로덕션 심사 신청</Text>
           </View>
         </View>
@@ -181,13 +185,13 @@ export default function AdminScreen() {
         <ListRow title="버전" trailing={<Text style={styles.valueText}>0.1.0 (1)</Text>} />
         <ListRow
           title="개인정보처리방침"
-          subtitle="Phase 4에서 공개 URL 연결"
+          subtitle="출시 전 공개 주소로 연결됩니다"
           showChevron
           onPress={() => showComingSoon('개인정보처리방침')}
         />
         <ListRow
           title="이용약관"
-          subtitle="Phase 4에서 공개 URL 연결"
+          subtitle="출시 전 공개 주소로 연결됩니다"
           showChevron
           onPress={() => showComingSoon('이용약관')}
         />
@@ -200,139 +204,141 @@ export default function AdminScreen() {
       </Card>
 
       <Text style={styles.footer}>
-        ClassBoard · 한빛중학교 2학년 1반 프로젝트{'\n'}
+        ClassBoard · {schoolProfile.name} {schoolProfile.classLabel} 프로젝트{'\n'}
         화면의 모든 데이터는 샘플입니다.
       </Text>
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  adminCard: {
-    marginTop: spacing.sm,
-  },
-  adminHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    marginBottom: spacing.md,
-  },
-  adminIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: palette.blueSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  adminTextBlock: {
-    flex: 1,
-  },
-  adminTitle: {
-    ...typography.headline,
-    color: palette.text,
-  },
-  adminSubtitle: {
-    ...typography.footnote,
-    color: palette.secondaryText,
-    marginTop: 2,
-  },
-  codeRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  codeInput: {
-    flex: 1,
-    height: 44,
-    borderRadius: radius.md,
-    backgroundColor: '#F2F2F7',
-    paddingHorizontal: 14,
-    fontSize: 15,
-    color: palette.text,
-  },
-  codeButton: {
-    height: 44,
-    paddingHorizontal: 16,
-    borderRadius: radius.md,
-    backgroundColor: palette.blue,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  codeButtonText: {
-    ...typography.subhead,
-    fontWeight: '600',
-    color: palette.white,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  notifyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 11,
-    gap: spacing.md,
-  },
-  notifyDivider: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: palette.separator,
-  },
-  notifyTextBlock: {
-    flex: 1,
-  },
-  notifyTitle: {
-    ...typography.body,
-    color: palette.text,
-  },
-  notifySubtitle: {
-    ...typography.footnote,
-    fontSize: 12,
-    color: palette.tertiaryText,
-    marginTop: 2,
-  },
-  releaseHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  releaseTitle: {
-    ...typography.headline,
-    color: palette.text,
-  },
-  releaseSubtitle: {
-    ...typography.footnote,
-    color: palette.secondaryText,
-    marginTop: 2,
-  },
-  checkList: {
-    marginTop: spacing.md,
-    gap: 9,
-  },
-  checkItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  checkText: {
-    ...typography.footnote,
-    color: palette.text,
-    flex: 1,
-  },
-  checkTextPending: {
-    ...typography.footnote,
-    color: palette.tertiaryText,
-    flex: 1,
-  },
-  valueText: {
-    ...typography.footnote,
-    color: palette.tertiaryText,
-  },
-  footer: {
-    ...typography.footnote,
-    fontSize: 12,
-    color: palette.tertiaryText,
-    textAlign: 'center',
-    marginTop: spacing.xl,
-    lineHeight: 18,
-  },
-});
+function createStyles(c: Palette) {
+  return StyleSheet.create({
+    adminCard: {
+      marginTop: spacing.sm,
+    },
+    adminHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s12,
+      marginBottom: spacing.md,
+    },
+    adminIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: radius.sm,
+      backgroundColor: c.blueSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    adminTextBlock: {
+      flex: 1,
+    },
+    adminTitle: {
+      ...typography.headline,
+      color: c.text,
+    },
+    adminSubtitle: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: 2,
+    },
+    codeRow: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    /** 고정 height 대신 minHeight + 세로 여백 → 글자 200%에서도 잘리지 않는다 */
+    codeInput: {
+      flex: 1,
+      minHeight: touch.min,
+      borderRadius: radius.md,
+      backgroundColor: c.surface,
+      paddingVertical: 10,
+      paddingHorizontal: 14,
+      ...typography.body,
+      color: c.text,
+    },
+    codeButton: {
+      minHeight: touch.min,
+      paddingHorizontal: spacing.md,
+      borderRadius: radius.md,
+      backgroundColor: c.blue,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    codeButtonText: {
+      ...typography.subhead,
+      fontWeight: '600',
+      color: c.white,
+    },
+    pressed: {
+      opacity: 0.7,
+    },
+    notifyRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingVertical: 11,
+      gap: spacing.md,
+    },
+    notifyDivider: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+    },
+    notifyTextBlock: {
+      flex: 1,
+    },
+    notifyTitle: {
+      ...typography.body,
+      color: c.text,
+    },
+    notifySubtitle: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: 2,
+    },
+    releaseHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      marginBottom: spacing.md,
+    },
+    releaseTitle: {
+      ...typography.headline,
+      color: c.text,
+    },
+    releaseSubtitle: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: 2,
+    },
+    checkList: {
+      marginTop: spacing.md,
+      gap: 9,
+    },
+    checkItem: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    checkText: {
+      ...typography.footnote,
+      color: c.text,
+      flex: 1,
+    },
+    checkTextPending: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      flex: 1,
+    },
+    valueText: {
+      ...typography.footnote,
+      color: c.secondaryText,
+    },
+    footer: {
+      ...typography.caption,
+      color: c.secondaryText,
+      textAlign: 'center',
+      marginTop: spacing.xl,
+      lineHeight: 18,
+    },
+  });
+}
