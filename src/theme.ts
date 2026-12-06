@@ -103,6 +103,13 @@ export interface Palette {
   bubble: readonly [string, string];
   /** 색을 얹은 유리 (반 톡 공지 배너 등) */
   noticeGlass: string;
+  /**
+   * 반 톡 안 읽음 수 — 카톡 단톡방의 노란 숫자 톤.
+   * 11pt 작은 글자이므로 밝은 바탕에서 4.4~5.1:1이 나오는 진한 호박색을 쓴다.
+   */
+  chatUnread: string;
+  /** 반 톡 날짜 알약 글자·바탕 (반투명 캡슐) */
+  chatDayPill: string;
   /** BlurView 틴트 — expo-blur는 라이트/다크를 따로 받는다 */
   blurTint: 'light' | 'dark';
 }
@@ -156,6 +163,8 @@ export const paletteLight: Palette = {
   backdropSheen: 'rgba(255, 255, 255, 0.42)',
   bubble: ['#0A84FF', '#0066EE'],
   noticeGlass: 'rgba(255, 159, 10, 0.12)',
+  chatUnread: '#A35200', // 흰 바탕 5.58:1 / #F2F5FC 5.11:1 / #D9E7FF 4.47:1
+  chatDayPill: 'rgba(255, 255, 255, 0.62)',
   blurTint: 'light',
 };
 
@@ -208,6 +217,8 @@ export const paletteDark: Palette = {
   backdropSheen: 'rgba(120, 150, 255, 0.10)',
   bubble: ['#0A84FF', '#0066EE'],
   noticeGlass: 'rgba(255, 159, 10, 0.16)',
+  chatUnread: '#FFD60A', // 어두운 바탕(#0B1226) 13.2:1
+  chatDayPill: 'rgba(28, 32, 46, 0.62)',
   blurTint: 'dark',
 };
 
