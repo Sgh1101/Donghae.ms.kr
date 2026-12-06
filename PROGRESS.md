@@ -44,6 +44,7 @@
 | 2026-12-07 | NEIS 인증키가 공개 번들(`EXPO_PUBLIC_`)에 들어가면 앱을 받은 사람이 키를 본다 | 코드만 | 앱은 그 접두사 키를 읽지 않는다. `neis-sync`가 서버 환경변수로 나이스를 호출하고 `0017` 표를 채운다. 표·함수·키가 없으면 식단 스냅샷과 빈 시간표. **실DB 미적용. 키 신청·함수 배포 안 함** |
 | 2026-12-07 | 동기화 쓰기 도중 실패하면 그 기간의 급식·나이스 일정이 비워진 채로 남을 수 있다 | 코드만 | 나이스 응답을 모두 받은 뒤에 지우고 넣는다. 넣기 직전에 실패하면 이전 행이 남고, 넣은 직후 실패하면 그 구간이 비다. 수동 학사일정(`source=manual`)은 지우지 않는다. **실DB 미적용** |
 | 2026-12-07 | EAS `projectId` 없이 AAB를 만든 것처럼 보이면 안 된다 | 배포 전 | `eas.json` preview=apk, production=app-bundle, `requireCommit`. `node scripts/verify-eas-config.mjs`만 실행. eas login·build는 하지 않음 |
+| 2026-12-07 | `neis-sync`는 service_role로 쓰는데 `0017` 표에 service_role DML 권한이 없어 첫 조회부터 `42501`(`permission denied for table neis_meals`) | 닫힘 | `0018_service_role_neis_grants.sql`. 이 프로젝트 마이그레이션은 `postgres` 역할로 실행돼 public 새 표에 service_role DML이 자동으로 붙지 않는다(기본 권한 `Dxtm`만). 함수가 쓰는 schools·classes select, school_events·neis_* DML만 연다. 실DB 적용 후 `set role service_role`로 select·insert·upsert·delete 확인 |
 
 ## 그록 CLI 다음 작업 추천 (고난도·후속 과제)
 
