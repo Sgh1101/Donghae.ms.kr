@@ -5,7 +5,7 @@
  * 직급·담당 반 검사는 서버 RLS가 최종 판정하고, 여기서는 입력을 서버 컬럼으로 옮긴다.
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   classLabel as toClassLabel,
@@ -55,6 +55,46 @@ function splitSubjectRoom(value: string): { subject: string; room: string | null
 }
 
 export type TeacherFormSubmitter = (formId: TeacherFormId, values: Record<string, string>) => Promise<void>;
+
+/** 로그인 교사의 실제 반 이름. 미리보기에서는 비어 있고 화면이 샘플 이름을 쓴다. */
+export function useLiveClassLabels(): { labels: string[]; homeroomLabel: string | null } {
+  const auth = useAuth();
+  const [labels, setLabels] = useState<string[]>([]);
+  const [homeroomLabel, setHomeroomLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!auth.serverMode) {
+      setLabels([]);
+      setHomeroomLabel(null);
+      return undefined;
+    }
+    let cancelled = false;
+    void fetchVisibleClasses()
+      .then((rows) => {
+        if (cancelled) return;
+        const mine = new Set(
+          auth.memberships
+            .filter((item) => item.status === 'approved' && item.class_id)
+            .map((item) => item.class_id as string),
+        );
+        const viewAll = auth.role === 'principal' || auth.role === 'vice_principal';
+        const picked = viewAll ? rows : rows.filter((row) => mine.has(row.id));
+        setLabels(picked.map((row) => toClassLabel(row)));
+        const home = rows.find((row) => row.homeroom_teacher_id != null && row.homeroom_teacher_id === auth.userId);
+        setHomeroomLabel(home ? toClassLabel(home) : null);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLabels([]);
+        setHomeroomLabel(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth.serverMode, auth.role, auth.userId, auth.memberships]);
+
+  return { labels, homeroomLabel };
+}
 
 export function useTeacherWrites(): { submit: TeacherFormSubmitter; enabled: boolean } {
   const auth = useAuth();

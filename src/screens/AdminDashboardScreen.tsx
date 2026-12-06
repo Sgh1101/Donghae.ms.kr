@@ -39,7 +39,7 @@ import {
 import type { RootStackParamList } from '../navigation/types';
 import { useAuth } from '../state/AuthProvider';
 import { useApprovals } from '../data/useApprovals';
-import { useTeacherWrites } from '../data/useTeacherWrites';
+import { useLiveClassLabels, useTeacherWrites } from '../data/useTeacherWrites';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -106,16 +106,22 @@ function AdminDashboardContent() {
   const caps = capabilitiesFor(role);
   const meta = TEACHER_ROLE_META[role];
   const approvals = useApprovals(role);
+  const liveClasses = useLiveClassLabels();
   const baseSummary = teacherTaskSummary(caps);
   const summary = auth.serverMode
     ? {
         ...baseSummary,
         pendingStudents: approvals.students.length,
         pendingTeachers: approvals.teachers.length,
+        weekChanges: 0,
+        openQuestions: 0,
       }
     : baseSummary;
-  const classes = caps.viewAllClasses ? teacherProfile.allClasses : teacherProfile.classes;
-  const scopeLabel = caps.schoolWideWrite ? '학교 전체 · 모든 반' : `${teacherProfile.classes.join(' · ')} (담당 반)`;
+  const sampleClasses = caps.viewAllClasses ? teacherProfile.allClasses : teacherProfile.classes;
+  const classes = auth.serverMode ? liveClasses.labels : sampleClasses;
+  const homeroomLabel = auth.serverMode ? liveClasses.homeroomLabel : teacherProfile.homeroomClass;
+  const classLine = classes.length > 0 ? classes.join(' · ') : '담당 반 없음';
+  const scopeLabel = caps.schoolWideWrite ? '학교 전체 · 모든 반' : `${classLine} (담당 반)`;
   const selectedForm = TEACHER_FORMS.find((form) => form.id === menu) ?? null;
 
   return (
@@ -159,7 +165,15 @@ function AdminDashboardContent() {
           {/* 왼쪽 — 직급·메뉴·반 */}
           {isWide ? (
             <View style={s.sidebarWide}>
-              <ProfileCard role={role} onChange={setRole} classes={classes} caps={caps} />
+              <ProfileCard
+                role={role}
+                onChange={setRole}
+                classes={classes}
+                caps={caps}
+                displayName={auth.serverMode ? auth.displayName : null}
+                homeroomLabel={homeroomLabel}
+                lockRole={auth.serverMode}
+              />
               <Card style={s.sideCard}>
                 <View style={s.sideHeaderRow}>
                   <Text style={s.sideCardTitle}>메뉴</Text>
@@ -171,7 +185,15 @@ function AdminDashboardContent() {
             </View>
           ) : (
             <>
-              <ProfileCard role={role} onChange={setRole} classes={classes} caps={caps} />
+              <ProfileCard
+                role={role}
+                onChange={setRole}
+                classes={classes}
+                caps={caps}
+                displayName={auth.serverMode ? auth.displayName : null}
+                homeroomLabel={homeroomLabel}
+                lockRole={auth.serverMode}
+              />
               <Card style={s.chipCard}>
                 <MenuChips role={role} menu={menu} onSelect={setMenu} />
               </Card>
@@ -232,11 +254,17 @@ function ProfileCard({
   onChange,
   classes,
   caps,
+  displayName,
+  homeroomLabel,
+  lockRole,
 }: {
   role: TeacherRole;
   onChange: (role: TeacherRole) => void;
   classes: string[];
   caps: TeacherCapabilities;
+  displayName: string | null;
+  homeroomLabel: string | null;
+  lockRole: boolean;
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
@@ -246,13 +274,13 @@ function ProfileCard({
     <Card style={s.sideCard}>
       <View style={s.sideHeaderRow}>
         <View style={s.sideProfileText}>
-          <Text style={s.sideName}>{meta.displayName}</Text>
-          <Text style={s.sideScope}>{meta.scope}</Text>
+          <Text style={s.sideName}>{displayName ?? meta.displayName}</Text>
+          <Text style={s.sideScope}>{lockRole ? (classes.length > 0 ? classes.join(' · ') : '담당 반 없음') : meta.scope}</Text>
         </View>
         <RoleBadge role={role} compact />
       </View>
       <Text style={s.sideSummary}>{meta.summary}</Text>
-      <RoleSwitcher value={role} onChange={onChange} roles={TEACHER_ROLE_ORDER} />
+      {lockRole ? null : <RoleSwitcher value={role} onChange={onChange} roles={TEACHER_ROLE_ORDER} />}
 
       <View style={s.divider} />
       <View style={s.sideHeaderRow}>
@@ -260,16 +288,20 @@ function ProfileCard({
         <Pill label={`${classes.length}개 반`} tone="gray" />
       </View>
       <View style={s.classList}>
-        {classes.map((item) => (
-          <View key={item} style={s.classChip}>
-            <Ionicons
-              name={item === teacherProfile.homeroomClass ? 'star' : 'ellipse-outline'}
-              size={item === teacherProfile.homeroomClass ? 12 : 11}
-              color={item === teacherProfile.homeroomClass ? c.orange : c.tertiaryText}
-            />
-            <Text style={s.className}>{item}</Text>
-          </View>
-        ))}
+        {classes.length === 0 ? (
+          <Text style={s.emptyText}>담당 반이 아직 없어요.</Text>
+        ) : (
+          classes.map((item) => (
+            <View key={item} style={s.classChip}>
+              <Ionicons
+                name={item === homeroomLabel ? 'star' : 'ellipse-outline'}
+                size={item === homeroomLabel ? 12 : 11}
+                color={item === homeroomLabel ? c.orange : c.tertiaryText}
+              />
+              <Text style={s.className}>{item}</Text>
+            </View>
+          ))
+        )}
       </View>
     </Card>
   );

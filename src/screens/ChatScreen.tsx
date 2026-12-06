@@ -141,7 +141,8 @@ export default function ChatScreen() {
   const isDirectRoom = activeRoom.kind === 'direct';
 
   /** 반 톡(기본방)이 서버와 연결되지 않았을 때는 샘플 대화가 threads['class']에 들어 있다. */
-  const messages = isClassRoom && chat.enabled ? chat.messages : threads[activeRoom.id] ?? [];
+  const messages =
+    isClassRoom && chat.enabled ? chat.messages : auth.serverMode ? [] : (threads[activeRoom.id] ?? []);
   const setMessages = useCallback<React.Dispatch<React.SetStateAction<ChatMessage[]>>>(
     (updater) => {
       if (isClassRoom && chat.enabled) {
@@ -220,6 +221,13 @@ export default function ChatScreen() {
     if (chat.error) showStatus(chat.error);
   }, [chat.error, showStatus]);
 
+  // 로그인 상태에서는 반 톡만 연다. 샘플 개인톡으로 남아 있으면 되돌린다.
+  useEffect(() => {
+    if (!auth.serverMode || activeRoomId === 'class') return;
+    setActiveRoomId('class');
+    setTeacherPickerOpen(false);
+  }, [auth.serverMode, activeRoomId]);
+
   const trimmedQuery = query.trim();
 
   const visibleMessages = useMemo(
@@ -233,10 +241,20 @@ export default function ChatScreen() {
   );
 
   const canSend = draft.trim().length > 0;
+  /** 로그아웃 미리보기에서만 교사·임원·동아리·1:1 샘플 방을 보여 준다. */
+  const previewRooms = !auth.serverMode;
 
   const handleSend = () => {
     const text = draft.trim();
     if (!text) return;
+    if (auth.serverMode && (!isClassRoom || !chat.enabled)) {
+      showStatus(
+        chat.enabled
+          ? '이 방은 서버에 연결되어 있지 않아요. 반 톡만 선생님과 반 친구에게 전달돼요.'
+          : '승인된 반에 들어간 뒤에 메시지를 보낼 수 있어요.',
+      );
+      return;
+    }
     if (isClassRoom && chat.enabled) {
       // 서버 모드: 보낸 즉시 말풍선을 그리고, 저장 실패하면 훅이 되돌린다.
       void chat.send(text).catch((error) => showStatus(describeSupabaseError(error)));
@@ -611,7 +629,8 @@ export default function ChatScreen() {
           </View>
         </View>
 
-        {/* 방 전환 바 — 반 톡(기본) / 교사 단톡 / 임원방 / 동아리 / 선생님 1:1 */}
+        {/* 방 전환 바 — 미리보기에서만. 로그인 뒤에는 반 톡만 서버에 연결된다. */}
+        {previewRooms ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -661,6 +680,7 @@ export default function ChatScreen() {
             </Text>
           </Pressable>
         </ScrollView>
+        ) : null}
 
         {/* 검색창 — 돋보기를 누르면 제목 아래로 슬림하게 내려온다 */}
         {searchOpen ? (
@@ -694,7 +714,7 @@ export default function ChatScreen() {
         ) : null}
 
         {/* 상단 고정 공지 배너 — 방에 공지가 있을 때만 (탭하면 펼치기/접기) */}
-        {activeRoom.notice ? (
+        {previewRooms && activeRoom.notice ? (
           <Glass
             style={styles.notice}
             cornerRadius={radius.md}
@@ -745,7 +765,9 @@ export default function ChatScreen() {
             <Text style={styles.emptyText}>
               {trimmedQuery
                 ? '검색 결과가 없어요.'
-                : '차단한 사용자의 메시지만 남아 있어요. 아래에서 차단을 해제할 수 있습니다.'}
+                : auth.serverMode
+                  ? '아직 반 톡 메시지가 없어요.'
+                  : '차단한 사용자의 메시지만 남아 있어요. 아래에서 차단을 해제할 수 있습니다.'}
             </Text>
           }
         />
@@ -850,7 +872,7 @@ export default function ChatScreen() {
 
       {/* 선생님 1:1 개인톡 고르기 — 선생님을 고르면 그 선생님과의 방으로 이동 */}
       <Modal
-        visible={teacherPickerOpen}
+        visible={previewRooms && teacherPickerOpen}
         transparent
         animationType="fade"
         statusBarTranslucent
@@ -928,7 +950,9 @@ export default function ChatScreen() {
             </Text>
             {menuStep === 'reasons' ? (
               <Text style={styles.sheetCaption}>
-                데모에서는 신고가 이 기기에만 남고 운영자에게 전달되지 않습니다. 서버 연동 후 24시간 검토를 연결합니다.
+                {chat.enabled
+                  ? '신고는 운영자에게 전달되고, 24시간 안에 검토합니다.'
+                  : '데모에서는 신고가 이 기기에만 남고 운영자에게 전달되지 않습니다. 서버 연동 후 24시간 검토를 연결합니다.'}
               </Text>
             ) : (
               <Text style={styles.sheetCaption} numberOfLines={2}>

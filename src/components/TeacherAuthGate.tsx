@@ -145,13 +145,18 @@ export default function TeacherAuthGate({ children }: { children: React.ReactNod
     );
   }
 
-  if (auth.role === 'student') {
+  if (
+    auth.role !== 'principal' &&
+    auth.role !== 'vice_principal' &&
+    auth.role !== 'homeroom_teacher' &&
+    auth.role !== 'subject_teacher'
+  ) {
     return shell(
       <Card style={s.card}>
-        <Pill label="학생 계정" tone="blue" />
+        <Pill label={auth.role ? ROLE_LABEL[auth.role] : '계정'} tone="blue" />
         <Text style={s.cardTitle}>선생님 계정이 아니에요</Text>
         <Text style={s.caption}>
-          현재 {auth.displayName ?? '학생'} 계정으로 로그인되어 있어요. 교사용 화면은 교사 계정으로만 열 수 있습니다.
+          현재 {auth.displayName ?? '이'} 계정으로 로그인되어 있어요. 교사용 화면은 승인된 교사 계정으로만 열 수 있습니다.
         </Text>
         <Pressable onPress={() => auth.signOut().catch(() => undefined)} accessibilityRole="button" style={s.primaryButton}>
           <Text style={s.primaryButtonText}>로그아웃</Text>

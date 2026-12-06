@@ -1,9 +1,9 @@
 # 🍎 동해온 (Donghae On)
 
 > **우리 학교 + 우리 반, 한 앱에.**
-> 중·고등학교의 "우리 학교 + 우리 반" 정보를 한 앱에 모으는 프로젝트 — 화면 예시는 **동해중학교(부산광역시 동래구) 2학년 1반** 기준이며, 학년·반·인물·공지·급식은 **전부 더미**입니다. 지금은 **Phase 2 — 올인원 화면 구현** 중입니다.
+> 중·고등학교의 "우리 학교 + 우리 반" 정보를 한 앱에 모으는 프로젝트 — 화면 예시는 **동해중학교(부산광역시 동래구)** 기준입니다. 로그인 전 미리보기는 더미이고, 로그인한 반의 공지·시간표 변경·반 톡은 Supabase에 저장됩니다. 정규 시간표 과목은 NEIS 키가 있을 때만 채워집니다. 지금은 **Phase 3 — 실서버 연결** 중입니다.
 
-[![Phase](https://img.shields.io/badge/Phase-2%20올인원%20화면-blue)]()
+[![Phase](https://img.shields.io/badge/Phase-3%20실서버%20연결-blue)]()
 [![Platform](https://img.shields.io/badge/Platform-Android%20(Play%20Store)-green)]()
 [![Stack](https://img.shields.io/badge/Expo-SDK%2058-black)]()
 

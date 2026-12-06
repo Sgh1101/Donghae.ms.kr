@@ -39,7 +39,7 @@ import {
 import type { RootStackParamList } from '../navigation/types';
 import { useAuth } from '../state/AuthProvider';
 import { useApprovals } from '../data/useApprovals';
-import { useTeacherWrites } from '../data/useTeacherWrites';
+import { useLiveClassLabels, useTeacherWrites } from '../data/useTeacherWrites';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -86,19 +86,23 @@ function TeacherMobileContent() {
   const caps = capabilitiesFor(role);
   const meta = TEACHER_ROLE_META[role];
   const approvals = useApprovals(role);
+  const liveClasses = useLiveClassLabels();
   const baseSummary = teacherTaskSummary(caps);
   const summary = auth.serverMode
     ? {
         ...baseSummary,
         pendingStudents: approvals.students.length,
         pendingTeachers: approvals.teachers.length,
+        weekChanges: 0,
+        openQuestions: 0,
       }
     : baseSummary;
-  const scopeLabel = caps.schoolWideWrite
-    ? '학교 전체 · 모든 반'
-    : `${teacherProfile.classes.join(' · ')} (담당 반)`;
+  const sampleClasses = caps.viewAllClasses ? teacherProfile.allClasses : teacherProfile.classes;
+  const classes = auth.serverMode ? liveClasses.labels : sampleClasses;
+  const homeroomLabel = auth.serverMode ? liveClasses.homeroomLabel : teacherProfile.homeroomClass;
+  const classLine = classes.length > 0 ? classes.join(' · ') : '담당 반 없음';
+  const scopeLabel = caps.schoolWideWrite ? '학교 전체 · 모든 반' : `${classLine} (담당 반)`;
   const openForm = TEACHER_FORMS.find((form) => form.id === openFormId) ?? null;
-  const classes = caps.viewAllClasses ? teacherProfile.allClasses : teacherProfile.classes;
 
   return (
     <View style={s.root}>
@@ -131,15 +135,19 @@ function TeacherMobileContent() {
               <View style={s.profileText}>
                 <Text style={s.profileName}>{auth.serverMode ? auth.displayName ?? meta.displayName : meta.displayName}</Text>
                 <Text style={s.profileSub}>
-                  {caps.viewAllClasses
-                    ? `${teacherProfile.subject} 교과 · ${meta.scope}`
-                    : `${teacherProfile.classes.join(' · ')}`}
+                  {auth.serverMode
+                    ? classLine
+                    : caps.viewAllClasses
+                      ? `${teacherProfile.subject} 교과 · ${meta.scope}`
+                      : teacherProfile.classes.join(' · ')}
                 </Text>
               </View>
               <RoleBadge role={role} compact />
             </View>
             <Text style={s.roleSummary}>{meta.summary}</Text>
-            <RoleSwitcher value={role} onChange={setRole} roles={TEACHER_ROLE_ORDER} />
+            {auth.serverMode ? null : (
+              <RoleSwitcher value={role} onChange={setRole} roles={TEACHER_ROLE_ORDER} />
+            )}
           </Card>
 
           <PreviewBanner />
@@ -159,7 +167,7 @@ function TeacherMobileContent() {
               <SegmentedTabs items={SECTIONS} value={section} onChange={setSection} />
 
               {section === 'home' ? (
-                <HomeSection caps={caps} summary={summary} classes={classes} role={role} />
+                <HomeSection caps={caps} summary={summary} classes={classes} homeroomLabel={homeroomLabel} role={role} />
               ) : null}
 
               {section === 'write' ? (
@@ -196,11 +204,13 @@ function HomeSection({
   caps,
   summary,
   classes,
+  homeroomLabel,
   role,
 }: {
   caps: ReturnType<typeof capabilitiesFor>;
   summary: ReturnType<typeof teacherTaskSummary>;
   classes: string[];
+  homeroomLabel: string | null;
   role: TeacherRole;
 }) {
   const c = useColors();
@@ -234,9 +244,13 @@ function HomeSection({
       <Card style={s.card}>
         <Text style={s.cardTitle}>{caps.viewAllClasses ? '전체 반' : '담당 반'}</Text>
         <View style={s.classRow}>
-          {classes.slice(0, 8).map((item) => (
-            <Pill key={item} label={item} tone={item === teacherProfile.homeroomClass ? 'green' : 'gray'} />
-          ))}
+          {classes.length === 0 ? (
+            <Text style={s.cardCaption}>담당 반이 아직 없어요.</Text>
+          ) : (
+            classes.slice(0, 8).map((item) => (
+              <Pill key={item} label={item} tone={item === homeroomLabel ? 'green' : 'gray'} />
+            ))
+          )}
         </View>
         <Text style={s.cardCaption}>
           {caps.viewAllClasses
@@ -270,10 +284,11 @@ function HomeSection({
         )}
       </Card>
 
-      {/* 선생님 개인톡 상담 시간 — 근무시간 외 자동 안내 */}
-      <View style={s.card}>
-        <OfficeHoursCard compact />
-      </View>
+      {auth.serverMode ? null : (
+        <View style={s.card}>
+          <OfficeHoursCard compact />
+        </View>
+      )}
     </>
   );
 }
