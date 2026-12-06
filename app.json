@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "ClassBoard",
+    "slug": "classboard",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "classboard",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "backgroundColor": "#FFFFFF"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.sgh1101.classboard"
+    },
+    "android": {
+      "package": "com.sgh1101.classboard",
+      "versionCode": 1,
+      "edgeToEdgeEnabled": true,
+      "backgroundColor": "#F5F5F7"
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "compileSdkVersion": 36,
+            "targetSdkVersion": 36,
+            "minSdkVersion": 24
+          }
+        }
+      ]
+    ],
+    "extra": {
+      "appName": "ClassBoard",
+      "targetSdkVersion": 36
+    }
+  }
+}

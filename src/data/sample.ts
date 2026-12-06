@@ -1,0 +1,219 @@
+/**
+ * 샘플 데이터 (한빛중학교 예시 기반)
+ *
+ * ⚠️ 전부 화면 확인용 더미입니다. 실제 학교 공지·급식·시험 범위가 아니며,
+ *    특정 학생을 알아볼 수 있는 정보(이름·번호·주소)는 넣지 않습니다.
+ *    Phase 3에서 NEIS Open API(급식·학사일정)와 관리자 데이터로 교체합니다.
+ */
+
+import type {
+  AcademicEvent,
+  Assignment,
+  ChecklistItem,
+  ExamScope,
+  Meal,
+  PrincipalMessage,
+  QaItem,
+  SchoolNotice,
+} from '../types';
+
+export interface SchoolProfile {
+  name: string;
+  region: string;
+  classLabel: string;
+  homeroomTeacher: string;
+  /** 오늘 날짜 라벨 (샘플) */
+  todayLabel: string;
+}
+
+export const schoolProfile: SchoolProfile = {
+  name: '한빛중학교',
+  region: '한빛광역시 한빛구',
+  classLabel: '2학년 1반',
+  homeroomTeacher: '담임 선생님',
+  todayLabel: '12월 7일 (월)',
+};
+
+export const principalMessage: PrincipalMessage = {
+  date: '2026-12-01',
+  author: '교장 선생님',
+  title: '한 해를 정리하는 12월',
+  message:
+    '한빛중학교 학생 여러분, 어느덧 한 해의 마지막 달입니다. 남은 기말고사와 학급 활동을 차분히 마무리하고, 겨울방학에는 스스로 세운 작은 목표 하나를 꼭 지켜 보세요. 등하굣길 안전에 특히 유의하기 바랍니다.',
+};
+
+/** 오늘의 급식 (NEIS 나이스 급식 API 응답을 화면 모양으로 옮긴 예시) */
+export const todayMeal: Meal = {
+  date: '2026-12-07',
+  type: '중식',
+  calories: '812 kcal',
+  dishes: [
+    '친환경 현미밥',
+    '쇠고기 미역국',
+    '치킨까스 & 소스',
+    '숙주나물무침',
+    '배추김치',
+    '요구르트',
+  ],
+  allergens: ['1', '5', '6', '13'],
+  note: '급식 정보는 나이스(NEIS) 급식 식단 API에서 자동으로 불러옵니다.',
+};
+
+export const academicEvents: AcademicEvent[] = [
+  { id: 'ev-1', title: '2학기 기말고사', date: '2026-12-15', dday: 8, kind: '시험' },
+  { id: 'ev-2', title: '과학 탐구 발표회', date: '2026-12-18', dday: 11, kind: '행사' },
+  { id: 'ev-3', title: '겨울방학식', date: '2027-01-08', dday: 32, kind: '방학' },
+];
+
+export const schoolNotices: SchoolNotice[] = [
+  {
+    id: 'sn-1',
+    title: '2026학년도 2학기 기말고사 시간표 안내',
+    summary: '12월 15일(화)~17일(목) 3일간 실시, 교시별 시간표와 유의 사항을 확인하세요.',
+    category: '학사',
+    date: '2026-12-04',
+    isNew: true,
+  },
+  {
+    id: 'sn-2',
+    title: '겨울방학 방과후학교 수강 신청',
+    summary: '신청 기간 12월 8일~12일, 학교 홈페이지에서 신청합니다.',
+    category: '학사',
+    date: '2026-12-03',
+    isNew: true,
+  },
+  {
+    id: 'sn-3',
+    title: '교내 과학 탐구 발표회 참가팀 모집',
+    summary: '3인 1팀, 12월 10일까지 과학실로 신청서 제출.',
+    category: '행사',
+    date: '2026-12-01',
+  },
+  {
+    id: 'sn-4',
+    title: '등굣길 교통안전 캠페인 안내',
+    summary: '정문 앞 횡단보도에서 12월 8일 아침 8시에 진행합니다.',
+    category: '안전',
+    date: '2026-11-28',
+  },
+  {
+    id: 'sn-5',
+    title: '12월 보건교육 실시 안내',
+    summary: '학급별 보건 수업 일정은 학급 게시판을 확인하세요.',
+    category: '일반',
+    date: '2026-11-26',
+  },
+];
+
+/** 우리 반: 수행평가·과제 */
+export const assignments: Assignment[] = [
+  {
+    id: 'as-1',
+    subject: '국어',
+    title: '시 감상문 쓰기',
+    due: '2026-12-08',
+    kind: '수행평가',
+    dday: 1,
+    description: '수업 시간에 배운 시 2편 중 1편을 골라 200자 원고지 3매로 제출.',
+  },
+  {
+    id: 'as-2',
+    subject: '과학',
+    title: '단원별 탐구 보고서',
+    due: '2026-12-10',
+    kind: '수행평가',
+    dday: 3,
+    description: '5~7단원 중 한 가지 주제를 정해 실험 과정과 결과를 정리.',
+  },
+  {
+    id: 'as-3',
+    subject: '영어',
+    title: '본문 암기 말하기 평가',
+    due: '2026-12-11',
+    kind: '수행평가',
+    dday: 4,
+    description: 'Lesson 7 본문 2~3문단을 보고서 없이 말한다.',
+  },
+  {
+    id: 'as-4',
+    subject: '사회',
+    title: '지역 문제 해결 제안서',
+    due: '2026-12-16',
+    kind: '과제',
+    dday: 9,
+  },
+];
+
+/** 우리 반: 기말고사 시험 범위 */
+export const examScopes: ExamScope[] = [
+  { id: 'ex-1', subject: '국어', range: '5~6단원 (교과서 154~201쪽)', note: '시 감상문 수행평가 반영' },
+  { id: 'ex-2', subject: '수학', range: 'Ⅵ. 이차함수 ~ Ⅶ. 통계', note: '서술형 3문항 포함' },
+  { id: 'ex-3', subject: '영어', range: 'Lesson 7 ~ 8', note: '본문 암기 말하기 평가 별도' },
+  { id: 'ex-4', subject: '과학', range: '5단원 ~ 7단원 1차시', note: '탐구 보고서 수행평가 반영' },
+  { id: 'ex-5', subject: '사회', range: '6~8단원' },
+  { id: 'ex-6', subject: '역사', range: '5~6단원', note: '사료 해석 문항 출제' },
+];
+
+/** 우리 반: 제출 종이 체크리스트 */
+export const checklistItems: ChecklistItem[] = [
+  {
+    id: 'ck-1',
+    title: '국어 시 감상문 원고지',
+    subject: '국어',
+    due: '2026-12-08',
+    note: '200자 원고지 3매, 이름·번호 기재',
+  },
+  {
+    id: 'ck-2',
+    title: '과학 탐구 보고서 출력본',
+    subject: '과학',
+    due: '2026-12-10',
+    note: 'A4 2장 이내, 표지 포함',
+  },
+  {
+    id: 'ck-3',
+    title: '수학 오답노트',
+    subject: '수학',
+    due: '2026-12-09',
+    note: '단원 평가 오답 5문항 이상',
+  },
+  {
+    id: 'ck-4',
+    title: '체육 기록 측정 동의서',
+    subject: '체육',
+    due: '2026-12-12',
+    note: '보호자 서명 후 담임 선생님께 제출',
+  },
+];
+
+/** 우리 반: 공지 Q&A (UGC — 신고·차단 대상) */
+export const qaItems: QaItem[] = [
+  {
+    id: 'qa-1',
+    authorLabel: '1반 학생',
+    question: '기말고사 수학 범위에 이차함수 그래프 활용도 들어가나요?',
+    createdAt: '2026-12-04 21:10',
+    answer: {
+      author: '담임 선생님',
+      text: '네, 교과서 172~189쪽 전체가 범위입니다. 수행평가 대체 과제는 없습니다.',
+      createdAt: '2026-12-05 08:20',
+    },
+  },
+  {
+    id: 'qa-2',
+    authorLabel: '1반 학생',
+    question: '결석한 날 제출한 종이는 어디에서 확인할 수 있나요?',
+    createdAt: '2026-12-03 18:42',
+    answer: {
+      author: '담임 선생님',
+      text: '이 앱의 우리 반 탭 → 제출 종이 체크리스트에서 확인할 수 있고, 확인이 안 되면 교무실로 와 주세요.',
+      createdAt: '2026-12-04 07:55',
+    },
+  },
+  {
+    id: 'qa-3',
+    authorLabel: '1반 학생',
+    question: '12월 18일 과학 탐구 발표회는 몇 시에 끝나나요?',
+    createdAt: '2026-12-06 09:15',
+  },
+];

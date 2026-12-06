@@ -1,0 +1,35 @@
+# 의존성
+node_modules/
+
+# Expo / Metro
+.expo/
+dist/
+web-build/
+.expo-shared/
+
+# 네이티브 빌드 산출물
+android/
+ios/
+*.aab
+*.apk
+*.keystore
+!debug.keystore
+
+# 환경 변수 · 비밀키 (절대 커밋 금지)
+.env
+.env.*
+!.env.example
+*.p12
+*.p8
+*.pem
+*.jks
+
+# 로그 · 캐시 · OS 파일
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+*.log
+.DS_Store
+*.orig
+.idea/
+.vscode/
