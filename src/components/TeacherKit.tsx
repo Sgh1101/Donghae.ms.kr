@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
@@ -18,6 +18,7 @@ import {
   type TeacherRosterEntry,
 } from '../data/teacher';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
+import { useAuth } from '../state/AuthProvider';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -83,6 +84,18 @@ export function RoleSwitcher({
 export function PreviewBanner({ note }: { note?: string }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
+  const auth = useAuth();
+
+  if (auth.serverMode) {
+    return (
+      <View style={[s.notice, s.noticeLive]} accessibilityRole="summary">
+        <Ionicons name="cloud-done-outline" size={18} color={c.greenOnSoft} />
+        <Text style={[s.noticeText, s.noticeTextLive]}>
+          실서버 연결됨 · 저장·승인이 Supabase에 바로 반영돼요.
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <View style={s.notice} accessibilityRole="summary">
@@ -159,30 +172,53 @@ export function PermissionList({ caps, rows = CAPABILITY_ROWS }: { caps: Teacher
 export function TimetableManagerList({
   canGrant,
   compact = false,
+  entries,
+  onToggle,
 }: {
   canGrant: boolean;
   compact?: boolean;
+  /** 서버에서 읽은 선생님 목록 (없으면 미리보기 명단) */
+  entries?: TeacherRosterEntry[];
+  /** 실제 저장 — 없으면 미리보기 */
+  onToggle?: (profileId: string, enabled: boolean) => Promise<void>;
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
-  const [roster, setRoster] = useState<TeacherRosterEntry[]>(() => teacherRoster.map((item) => ({ ...item })));
+  const [roster, setRoster] = useState<TeacherRosterEntry[]>(() => (entries ?? teacherRoster).map((item) => ({ ...item })));
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (entries) setRoster(entries.map((item) => ({ ...item })));
+  }, [entries]);
 
   const managerCount = roster.filter((item) => item.canManageTimetable).length;
 
-  const toggle = (entry: TeacherRosterEntry) => {
+  const toggle = async (entry: TeacherRosterEntry) => {
     if (!canGrant) {
       setMessage('교장·교감만 시간표 관리자 권한을 켜고 끌 수 있어요.');
       return;
     }
+    const nextEnabled = !entry.canManageTimetable;
+    if (onToggle) {
+      try {
+        await onToggle(entry.id, nextEnabled);
+        setRoster((previous) =>
+          previous.map((item) => (item.id === entry.id ? { ...item, canManageTimetable: nextEnabled } : item)),
+        );
+        setMessage(`${entry.name} 선생님의 시간표 관리자 권한을 ${nextEnabled ? '켰' : '껐'}어요. (서버 저장됨)`);
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : '권한을 바꾸지 못했어요.');
+      }
+      return;
+    }
     setRoster((previous) =>
       previous.map((item) =>
-        item.id === entry.id ? { ...item, canManageTimetable: !item.canManageTimetable } : item,
+        item.id === entry.id ? { ...item, canManageTimetable: nextEnabled } : item,
       ),
     );
     setMessage(
       `미리보기 · ${entry.name} 선생님의 시간표 관리자 권한을 ${
-        entry.canManageTimetable ? '껐' : '켰'
+        nextEnabled ? '켰' : '껐'
       }어요. 실제 저장은 Supabase 연결 후 set_timetable_manager()가 처리해요.`,
     );
   };
@@ -325,6 +361,7 @@ export function FormPreview({
   scopeLabel,
   onClose,
   showHeader = true,
+  onSubmit,
 }: {
   def: TeacherFormDef;
   role: TeacherRole;
@@ -332,11 +369,14 @@ export function FormPreview({
   onClose?: () => void;
   /** PC 패널처럼 바깥에 제목이 이미 있을 때는 끈다 */
   showHeader?: boolean;
+  /** 실제 저장 — 없으면 미리보기. 성공하면 폼을 비운다. */
+  onSubmit?: (values: Record<string, string>) => Promise<void>;
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
   const [values, setValues] = useState<Record<string, string>>({});
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
   const caps = capabilitiesFor(role);
 
   /** '학교 전체'·'전체 학년'은 교장·교감만 고를 수 있다 (RLS와 같은 기준) */
@@ -350,10 +390,23 @@ export function FormPreview({
     setMessage('');
   };
 
-  const previewSave = () => {
+  const previewSave = async () => {
     const missing = def.fields.filter((field) => !(values[field.key] ?? '').trim());
     if (missing.length > 0) {
-      setMessage('입력하지 않은 항목이 있어요. 미리보기에서는 모든 칸을 채워야 저장 화면을 확인할 수 있어요.');
+      setMessage(`입력하지 않은 항목이 있어요: ${missing.map((field) => field.label).join(', ')}`);
+      return;
+    }
+    if (onSubmit) {
+      setBusy(true);
+      try {
+        await onSubmit(values);
+        setValues({});
+        setMessage(`${def.title} 등록 완료 · 서버에 저장했어요.`);
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : '저장하지 못했어요.');
+      } finally {
+        setBusy(false);
+      }
       return;
     }
     // 서버 연결 전이므로 입력값을 보관하지 않는다.
@@ -409,15 +462,20 @@ export function FormPreview({
       ) : null}
 
       <Pressable
-        onPress={previewSave}
+        onPress={() => void previewSave()}
+        disabled={busy}
         accessibilityRole="button"
         accessibilityLabel={def.saveLabel}
-        style={({ pressed }) => [s.primaryButton, pressed && s.pressed]}
+        style={({ pressed }) => [s.primaryButton, pressed && s.pressed, busy && s.pressed]}
       >
         <Ionicons name="cloud-upload-outline" size={17} color={c.white} />
-        <Text style={s.primaryButtonText}>{def.saveLabel}</Text>
+        <Text style={s.primaryButtonText}>{busy ? '저장 중…' : def.saveLabel}</Text>
       </Pressable>
-      <Text style={s.formFootnote}>지금은 저장되지 않아요 · 연결 후 담당 반·과목 권한이 서버에서 확인됩니다.</Text>
+      <Text style={s.formFootnote}>
+        {onSubmit
+          ? '서버에 저장돼요 · 권한(담당 반·직급)은 서버 RLS가 확인합니다.'
+          : '지금은 저장되지 않아요 · 연결 후 담당 반·과목 권한이 서버에서 확인됩니다.'}
+      </Text>
     </View>
   );
 }
@@ -492,19 +550,34 @@ export function ApprovalGroup({
   items,
   locked = false,
   lockedNote,
+  onDecide,
+  emptyText,
 }: {
   title: string;
   caption: string;
   items: ApprovalItem[];
   locked?: boolean;
   lockedNote?: string;
+  /** 실제 승인 처리 — 없으면 미리보기 */
+  onDecide?: (id: string, approve: boolean) => Promise<void>;
+  emptyText?: string;
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
   const [handled, setHandled] = useState<Record<string, 'approved' | 'held'>>({});
   const [message, setMessage] = useState('');
 
-  const handle = (id: string, state: 'approved' | 'held') => {
+  const handle = async (id: string, state: 'approved' | 'held') => {
+    if (onDecide) {
+      try {
+        await onDecide(id, state === 'approved');
+        setHandled((prev) => ({ ...prev, [id]: state }));
+        setMessage(state === 'approved' ? '승인했어요. 서버에 저장됐어요.' : '보류했어요. 서버에 저장됐어요.');
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : '승인 처리에 실패했어요.');
+      }
+      return;
+    }
     setHandled((prev) => ({ ...prev, [id]: state }));
     setMessage('미리보기 · 실제 승인 처리와 알림은 Supabase 연결 후 동작합니다.');
   };
@@ -524,6 +597,9 @@ export function ApprovalGroup({
         </View>
       ) : (
         <>
+          {items.length === 0 ? (
+            <Text style={s.groupCaption}>{emptyText ?? '대기 중인 신청이 없어요.'}</Text>
+          ) : null}
           {items.map((item, index) => {
             const state = handled[item.id];
             return (
@@ -537,11 +613,22 @@ export function ApprovalGroup({
                   {item.meta ? <Text style={s.approvalMeta}>{item.meta}</Text> : null}
                 </View>
                 {state ? (
-                  <Pill label={state === 'approved' ? '승인 미리보기' : '보류 미리보기'} tone={state === 'approved' ? 'green' : 'gray'} />
+                  <Pill
+                    label={
+                      onDecide
+                        ? state === 'approved'
+                          ? '승인됨'
+                          : '보류'
+                        : state === 'approved'
+                          ? '승인 미리보기'
+                          : '보류 미리보기'
+                    }
+                    tone={state === 'approved' ? 'green' : 'gray'}
+                  />
                 ) : (
                   <View style={s.approvalActions}>
                     <Pressable
-                      onPress={() => handle(item.id, 'approved')}
+                      onPress={() => void handle(item.id, 'approved')}
                       accessibilityRole="button"
                       accessibilityLabel={`${item.title} 승인`}
                       style={({ pressed }) => [s.miniButton, pressed && s.pressed]}
@@ -549,7 +636,7 @@ export function ApprovalGroup({
                       <Text style={s.miniButtonText}>승인</Text>
                     </Pressable>
                     <Pressable
-                      onPress={() => handle(item.id, 'held')}
+                      onPress={() => void handle(item.id, 'held')}
                       accessibilityRole="button"
                       accessibilityLabel={`${item.title} 보류`}
                       style={({ pressed }) => [s.miniButtonGhost, pressed && s.pressed]}
@@ -620,6 +707,8 @@ export function createStyles(c: Palette) {
       backgroundColor: c.blueSoft,
     },
     noticeText: { ...typography.footnote, color: c.blueOnSoft, flex: 1, lineHeight: 18 },
+    noticeLive: { backgroundColor: c.greenSoft },
+    noticeTextLive: { color: c.greenOnSoft },
 
     /* 숫자 카드 */
     stat: { flex: 1, minWidth: 84, gap: 2, padding: spacing.s12, borderRadius: radius.md, backgroundColor: c.inputFill },

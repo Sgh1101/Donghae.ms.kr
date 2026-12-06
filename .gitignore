@@ -35,3 +35,4 @@ yarn-error.*
 *.orig
 .idea/
 .vscode/
+dist-*/

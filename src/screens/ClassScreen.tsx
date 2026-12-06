@@ -5,18 +5,19 @@ import { useNavigation } from '@react-navigation/native';
 
 import Card from '../components/Card';
 import CheckRow from '../components/CheckRow';
+import ConnectionBadge from '../components/ConnectionBadge';
 import ListRow from '../components/ListRow';
 import Pill from '../components/Pill';
 import ProgressBar from '../components/ProgressBar';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import {
-  assignments,
   checklistItems,
-  examScopes,
   schoolProfile,
 } from '../data/sample';
 import { useQaStore } from '../data/QaContext';
+import { useAuth } from '../state/AuthProvider';
+import { useContent } from '../state/ContentProvider';
 import type { ClassNavigationProp } from '../navigation/types';
 import { iconSize, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { QaItem } from '../types';
@@ -34,6 +35,8 @@ export default function ClassScreen() {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
   const [blockedIds, setBlockedIds] = useState<Record<string, boolean>>({});
   const { items: qaItems, deleteQuestion } = useQaStore();
+  const auth = useAuth();
+  const { assignments, examScopes, source, loading } = useContent();
 
   const doneCount = useMemo(
     () => checklistItems.filter((item) => checkedItems[item.id]).length,
@@ -67,10 +70,19 @@ export default function ClassScreen() {
   };
 
   return (
-    <Screen title="우리 반" subtitle={`${schoolProfile.classLabel} · ${schoolProfile.homeroomTeacher}`}>
+    <Screen title="우리 반" subtitle={`${auth.classLabel ?? schoolProfile.classLabel} · ${schoolProfile.homeroomTeacher}`}>
+      <ConnectionBadge />
+
       {/* 수행평가 · 과제 */}
       <SectionHeader title="수행평가 · 과제" caption="마감이 가까운 순서" />
       <View style={styles.assignmentList}>
+        {assignments.length === 0 ? (
+          <Card>
+            <Text style={styles.emptyText}>
+              {loading ? '수행평가를 불러오는 중…' : source === 'server' ? '아직 등록된 수행평가가 없어요.' : '수행평가가 없어요.'}
+            </Text>
+          </Card>
+        ) : null}
         {assignments.map((assignment) => (
           <Card key={assignment.id}>
             <View style={styles.assignmentHeader}>
@@ -98,6 +110,11 @@ export default function ClassScreen() {
       {/* 시험 범위 */}
       <SectionHeader title="기말고사 시험 범위" caption="12월 15일(화) 시작" />
       <Card>
+        {examScopes.length === 0 ? (
+          <Text style={styles.emptyText}>
+            {loading ? '시험 범위를 불러오는 중…' : source === 'server' ? '아직 등록된 시험 범위가 없어요.' : '시험 범위가 없어요.'}
+          </Text>
+        ) : null}
         {examScopes.map((scope, index) => (
           <ListRow
             key={scope.id}

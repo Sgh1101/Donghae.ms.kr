@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Card from '../components/Card';
+import ConnectionBadge from '../components/ConnectionBadge';
 import Glass from '../components/Glass';
 import Pill, { type PillTone } from '../components/Pill';
 import ProgressBar from '../components/ProgressBar';
@@ -108,7 +109,7 @@ function upcomingLabel(dateIso: string, now: Date): string {
 export default function TimetableScreen() {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
-  const { timetable, overrides } = useTimetable();
+  const { timetable, overrides, syncError } = useTimetable();
   const now = useNow();
 
   const todayIso = toISODate(now);
@@ -149,6 +150,8 @@ export default function TimetableScreen() {
 
   return (
     <Screen title="시간표" subtitle={`${timetable.classLabel} · ${timetable.semesterLabel}`}>
+      <ConnectionBadge compact />
+      {syncError ? <Text style={styles.syncError}>{syncError}</Text> : null}
       <TodayCard today={today} now={now} />
 
       <SectionHeader
@@ -570,6 +573,7 @@ function InfoRow({
 
 function createStyles(c: Palette) {
   return StyleSheet.create({
+    syncError: { ...typography.caption, color: c.red, lineHeight: 18 },
     /* 오늘 카드 */
     hero: {
       marginTop: spacing.sm,

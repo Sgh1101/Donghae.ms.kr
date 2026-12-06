@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { ComponentProps } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,9 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Card from '../components/Card';
 import GradientBackdrop from '../components/GradientBackdrop';
+import LiveApprovalPanels from '../components/LiveApprovalPanels';
 import Pill from '../components/Pill';
+import TeacherAuthGate from '../components/TeacherAuthGate';
 import {
-  ApprovalGroup,
   FormPreview,
   LockedCard,
   PermissionList,
@@ -19,7 +20,6 @@ import {
   RoleSwitcher,
   SegmentedTabs,
   StatCard,
-  TimetableManagerList,
 } from '../components/TeacherKit';
 import {
   TEACHER_FORMS,
@@ -27,8 +27,6 @@ import {
   TEACHER_ROLE_ORDER,
   capabilitiesFor,
   canUseForm,
-  pendingStudents,
-  pendingTeachers,
   teacherProfile,
   teacherSchool,
   teacherTaskSummary,
@@ -37,6 +35,9 @@ import {
   type TeacherRole,
 } from '../data/teacher';
 import type { RootStackParamList } from '../navigation/types';
+import { useAuth } from '../state/AuthProvider';
+import { useApprovals } from '../data/useApprovals';
+import { useTeacherWrites } from '../data/useTeacherWrites';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -56,17 +57,41 @@ const SECTIONS = [
  * Supabase 연결 전이므로 모든 저장·승인은 미리보기이며 입력값을 보관하지 않는다.
  */
 export default function TeacherMobileScreen() {
+  return (
+    <TeacherAuthGate>
+      <TeacherMobileContent />
+    </TeacherAuthGate>
+  );
+}
+
+function TeacherMobileContent() {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
   const insets = useSafeAreaInsets();
+  const auth = useAuth();
+  const writes = useTeacherWrites();
 
-  const [role, setRole] = useState<TeacherRole>('homeroom_teacher');
+  const [role, setRole] = useState<TeacherRole>(() =>
+    auth.role && auth.role !== 'student' ? auth.role : 'homeroom_teacher',
+  );
   const [section, setSection] = useState<Section>('home');
   const [openFormId, setOpenFormId] = useState<TeacherFormId | null>(null);
 
+  useEffect(() => {
+    if (auth.role && auth.role !== 'student') setRole(auth.role);
+  }, [auth.role]);
+
   const caps = capabilitiesFor(role);
   const meta = TEACHER_ROLE_META[role];
-  const summary = teacherTaskSummary(caps);
+  const approvals = useApprovals(role);
+  const baseSummary = teacherTaskSummary(caps);
+  const summary = auth.serverMode
+    ? {
+        ...baseSummary,
+        pendingStudents: approvals.students.length,
+        pendingTeachers: approvals.teachers.length,
+      }
+    : baseSummary;
   const scopeLabel = caps.schoolWideWrite
     ? '학교 전체 · 모든 반'
     : `${teacherProfile.classes.join(' · ')} (담당 반)`;
@@ -102,7 +127,7 @@ export default function TeacherMobileScreen() {
           <Card style={s.card}>
             <View style={s.profileRow}>
               <View style={s.profileText}>
-                <Text style={s.profileName}>{meta.displayName}</Text>
+                <Text style={s.profileName}>{auth.serverMode ? auth.displayName ?? meta.displayName : meta.displayName}</Text>
                 <Text style={s.profileSub}>
                   {caps.viewAllClasses
                     ? `${teacherProfile.subject} 교과 · ${meta.scope}`
@@ -119,7 +144,13 @@ export default function TeacherMobileScreen() {
 
           {openForm ? (
             <Card style={s.card}>
-              <FormPreview def={openForm} role={role} scopeLabel={scopeLabel} onClose={() => setOpenFormId(null)} />
+              <FormPreview
+                def={openForm}
+                role={role}
+                scopeLabel={scopeLabel}
+                onClose={() => setOpenFormId(null)}
+                onSubmit={writes.enabled ? (values) => writes.submit(openForm.id, values) : undefined}
+              />
             </Card>
           ) : (
             <>
@@ -139,7 +170,7 @@ export default function TeacherMobileScreen() {
               ) : null}
 
               {section === 'approve' ? (
-                <ApproveSection caps={caps} />
+                <LiveApprovalPanels caps={caps} role={role} />
               ) : null}
             </>
           )}
@@ -168,6 +199,7 @@ function HomeSection({
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
+  const auth = useAuth();
 
   return (
     <>
@@ -215,15 +247,21 @@ function HomeSection({
 
       <Card style={s.card}>
         <Text style={s.cardTitle}>이번 주 시간표 변경</Text>
-        {teacherWeekChanges.map((change) => (
-          <View key={change.id} style={s.changeRow}>
-            <View style={s.changeText}>
-              <Text style={s.changeWhen}>{change.when}</Text>
-              <Text style={s.changeReason}>{change.reason}</Text>
+        {auth.serverMode ? (
+          <Text style={s.cardCaption}>
+            시간표 변경은 ‘시간표 변경’ 폼에서 등록하고, 교무실·현관 TV 보드에서 한눈에 확인해요.
+          </Text>
+        ) : (
+          teacherWeekChanges.map((change) => (
+            <View key={change.id} style={s.changeRow}>
+              <View style={s.changeText}>
+                <Text style={s.changeWhen}>{change.when}</Text>
+                <Text style={s.changeReason}>{change.reason}</Text>
+              </View>
+              <Pill label={change.kind} tone={change.kind === '결강' ? 'red' : change.kind === '보강' ? 'blue' : 'orange'} />
             </View>
-            <Pill label={change.kind} tone={change.kind === '결강' ? 'red' : change.kind === '보강' ? 'blue' : 'orange'} />
-          </View>
-        ))}
+          ))
+        )}
       </Card>
     </>
   );
@@ -270,49 +308,6 @@ function WriteSection({ role, onOpen }: { role: TeacherRole; onOpen: (id: Teache
         })}
       </View>
     </Card>
-  );
-}
-
-function ApproveSection({ caps }: { caps: ReturnType<typeof capabilitiesFor> }) {
-  const c = useColors();
-  const s = useMemo(() => createStyles(c), [c]);
-
-  return (
-    <>
-      <Card style={s.card}>
-        <TimetableManagerList canGrant={caps.approveTeachers} compact />
-      </Card>
-
-      <Card style={s.card}>
-        <ApprovalGroup
-          title="학생 가입 승인"
-          caption="담임·교장·교감이 담당 반 학생의 가입을 승인해요. 승인 전에는 반 데이터를 볼 수 없어요."
-          locked={!caps.approveStudents}
-          lockedNote="교과 선생님은 학생 승인 권한이 없어요. 담임 선생님이 승인해요."
-          items={pendingStudents.map((student) => ({
-            id: student.id,
-            title: `${student.classLabel} ${student.studentNumber}번 · ${student.name}`,
-            subtitle: `가입 요청 ${student.requestedAt}`,
-            meta: '학번·이름 확인 후 승인',
-          }))}
-        />
-      </Card>
-
-      <Card style={s.card}>
-        <ApprovalGroup
-          title="교사 계정 승인"
-          caption="교장·교감만 교사 계정을 추가하고 승인할 수 있어요."
-          locked={!caps.approveTeachers}
-          lockedNote="교장·교감만 교사 계정을 승인할 수 있어요."
-          items={pendingTeachers.map((teacher) => ({
-            id: teacher.id,
-            title: teacher.label,
-            subtitle: `${teacher.subject} 교과 · 요청 ${teacher.requestedAt}`,
-            meta: '담당 반·과목 지정은 승인 후',
-          }))}
-        />
-      </Card>
-    </>
   );
 }
 

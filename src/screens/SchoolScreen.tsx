@@ -4,17 +4,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 
 import Card from '../components/Card';
+import ConnectionBadge from '../components/ConnectionBadge';
 import Glass from '../components/Glass';
 import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import {
-  academicEvents,
-  principalMessage,
-  schoolNotices,
   schoolProfile,
   todayMeal,
 } from '../data/sample';
+import { useAuth } from '../state/AuthProvider';
+import { useContent } from '../state/ContentProvider';
 import { spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { AcademicEventKind, NoticeCategory } from '../types';
 import type { SchoolNavigationProp } from '../navigation/types';
@@ -41,12 +41,16 @@ export default function SchoolScreen() {
   const navigation = useNavigation<SchoolNavigationProp>();
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
+  const auth = useAuth();
+  const { notices, principalMessage, events, source, loading } = useContent();
 
   return (
-    <Screen title="우리 학교" subtitle={`${schoolProfile.name} · ${schoolProfile.region}`}>
+    <Screen title="우리 학교" subtitle={`${auth.school?.name ?? schoolProfile.name} · ${auth.school?.region ?? schoolProfile.region}`}>
+      <ConnectionBadge />
+
       {/* 다가오는 학사일정 */}
       <View style={styles.ddayRow}>
-        {academicEvents.map((event) => (
+        {events.map((event) => (
           <Pressable
             key={event.id}
             onPress={() => showComingSoon(event.title)}
@@ -111,7 +115,19 @@ export default function SchoolScreen() {
         onPressAction={() => showComingSoon('학교 공지 전체 보기')}
       />
       <Card padded={false} style={styles.noticeCard}>
-        {schoolNotices.map((notice, index) => (
+        {loading && notices.length === 0 ? (
+          <View style={styles.noticeEmpty}>
+            <Text style={styles.noticeSummary}>공지를 불러오는 중…</Text>
+          </View>
+        ) : null}
+        {!loading && notices.length === 0 ? (
+          <View style={styles.noticeEmpty}>
+            <Text style={styles.noticeSummary}>
+              {source === 'server' ? '아직 등록된 공지가 없어요. 선생님이 공지를 올리면 여기에 보여요.' : '공지가 없어요.'}
+            </Text>
+          </View>
+        ) : null}
+        {notices.map((notice, index) => (
           <Pressable
             key={notice.id}
             onPress={() => navigation.navigate('NoticeDetail', { noticeId: notice.id })}
@@ -121,7 +137,7 @@ export default function SchoolScreen() {
             }`}
             style={({ pressed }) => [
               styles.noticeRow,
-              index < schoolNotices.length - 1 && styles.noticeDivider,
+              index < notices.length - 1 && styles.noticeDivider,
               pressed && styles.cardPressed,
             ]}
           >
@@ -244,6 +260,10 @@ function createStyles(c: Palette) {
     },
     noticeCard: {
       overflow: 'hidden',
+    },
+    noticeEmpty: {
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.md,
     },
     noticeRow: {
       minHeight: touch.min,

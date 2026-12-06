@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
@@ -8,9 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Card from '../components/Card';
 import GradientBackdrop from '../components/GradientBackdrop';
+import LiveApprovalPanels from '../components/LiveApprovalPanels';
 import Pill from '../components/Pill';
+import TeacherAuthGate from '../components/TeacherAuthGate';
 import {
-  ApprovalGroup,
   FormPreview,
   LockedCard,
   PermissionList,
@@ -18,7 +19,6 @@ import {
   RoleBadge,
   RoleSwitcher,
   StatCard,
-  TimetableManagerList,
 } from '../components/TeacherKit';
 import {
   TEACHER_FORMS,
@@ -27,7 +27,6 @@ import {
   capabilitiesFor,
   canUseForm,
   pendingStudents,
-  pendingTeachers,
   teacherProfile,
   teacherSchool,
   teacherTaskSummary,
@@ -37,6 +36,9 @@ import {
   type TeacherRole,
 } from '../data/teacher';
 import type { RootStackParamList } from '../navigation/types';
+import { useAuth } from '../state/AuthProvider';
+import { useApprovals } from '../data/useApprovals';
+import { useTeacherWrites } from '../data/useTeacherWrites';
 import { radius, spacing, typography, useColors, type Palette } from '../theme';
 
 type IconName = ComponentProps<typeof Ionicons>['name'];
@@ -72,19 +74,44 @@ const MENU: MenuEntry[] = [
  * Supabase 연결 전이므로 모든 저장·승인은 미리보기다.
  */
 export default function AdminDashboardScreen() {
+  return (
+    <TeacherAuthGate>
+      <AdminDashboardContent />
+    </TeacherAuthGate>
+  );
+}
+
+function AdminDashboardContent() {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isWide = width >= ADMIN_WIDE_BREAKPOINT;
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const auth = useAuth();
+  const writes = useTeacherWrites();
 
-  const [role, setRole] = useState<TeacherRole>('principal');
+  const [role, setRole] = useState<TeacherRole>(() =>
+    auth.role && auth.role !== 'student' ? auth.role : 'principal',
+  );
   const [menu, setMenu] = useState<MenuKey>('home');
+
+  // 서버 직급이 있으면 화면의 직급도 그 값으로 맞춘다 (미리보기 전환은 그대로 허용).
+  useEffect(() => {
+    if (auth.role && auth.role !== 'student') setRole(auth.role);
+  }, [auth.role]);
 
   const caps = capabilitiesFor(role);
   const meta = TEACHER_ROLE_META[role];
-  const summary = teacherTaskSummary(caps);
+  const approvals = useApprovals(role);
+  const baseSummary = teacherTaskSummary(caps);
+  const summary = auth.serverMode
+    ? {
+        ...baseSummary,
+        pendingStudents: approvals.students.length,
+        pendingTeachers: approvals.teachers.length,
+      }
+    : baseSummary;
   const classes = caps.viewAllClasses ? teacherProfile.allClasses : teacherProfile.classes;
   const scopeLabel = caps.schoolWideWrite ? '학교 전체 · 모든 반' : `${teacherProfile.classes.join(' · ')} (담당 반)`;
   const selectedForm = TEACHER_FORMS.find((form) => form.id === menu) ?? null;
@@ -120,7 +147,7 @@ export default function AdminDashboardScreen() {
               <View style={s.dot} />
             </Pressable>
             <View style={s.topProfile}>
-              <Text style={s.topProfileName}>{meta.displayName}</Text>
+              <Text style={s.topProfileName}>{auth.serverMode ? auth.displayName ?? meta.displayName : meta.displayName}</Text>
               <Pill label={meta.label} tone={meta.tone} solid />
             </View>
           </View>
@@ -159,43 +186,23 @@ export default function AdminDashboardScreen() {
 
               {selectedForm ? (
                 canUseForm(selectedForm, role) ? (
-                  <FormPreview def={selectedForm} role={role} scopeLabel={scopeLabel} showHeader={false} />
+                  <FormPreview
+                    def={selectedForm}
+                    role={role}
+                    scopeLabel={scopeLabel}
+                    showHeader={false}
+                    onSubmit={
+                      writes.enabled
+                        ? (values) => writes.submit(selectedForm.id, values)
+                        : undefined
+                    }
+                  />
                 ) : (
                   <LockedCard title={selectedForm.title} note={selectedForm.lockedNote ?? '이 직급은 작성 권한이 없어요.'} />
                 )
               ) : null}
 
-              {menu === 'approvals' ? (
-                <View style={s.approvalStack}>
-                  <TimetableManagerList canGrant={caps.approveTeachers} />
-                  <View style={[s.approvalGrid, isWide ? s.approvalGridWide : null]}>
-                  <ApprovalGroup
-                    title="학생 가입 승인"
-                    caption="담임·교장·교감이 담당 반 학생 가입을 승인해요. 승인 전에는 반 데이터가 보이지 않아요."
-                    locked={!caps.approveStudents}
-                    lockedNote="교과 선생님은 학생 승인 권한이 없어요."
-                    items={pendingStudents.map((student) => ({
-                      id: student.id,
-                      title: `${student.classLabel} ${student.studentNumber}번 · ${student.name}`,
-                      subtitle: `가입 요청 ${student.requestedAt}`,
-                      meta: '학번·이름 확인 후 승인',
-                    }))}
-                  />
-                  <ApprovalGroup
-                    title="교사 계정 승인"
-                    caption="교장·교감만 교사 계정을 추가하고 승인할 수 있어요."
-                    locked={!caps.approveTeachers}
-                    lockedNote="교장·교감만 교사 계정을 승인할 수 있어요."
-                    items={pendingTeachers.map((teacher) => ({
-                      id: teacher.id,
-                      title: teacher.label,
-                      subtitle: `${teacher.subject} 교과 · 요청 ${teacher.requestedAt}`,
-                      meta: '담당 반·과목 지정은 승인 후',
-                    }))}
-                  />
-                  </View>
-                </View>
-              ) : null}
+              {menu === 'approvals' ? <LiveApprovalPanels caps={caps} role={role} wide={isWide} /> : null}
             </Card>
 
             <View style={s.panelFooter}>
@@ -447,6 +454,7 @@ function HomePanel({
 }) {
   const c = useColors();
   const s = useMemo(() => createStyles(c), [c]);
+  const auth = useAuth();
 
   return (
     <View style={s.homeWrap}>
@@ -460,24 +468,32 @@ function HomePanel({
       <View style={[s.homeGrid, s.homeGridWide]}>
         <View style={s.homeColumn}>
           <Text style={s.sectionTitle}>이번 주 시간표 변경</Text>
-          {teacherWeekChanges.map((change) => (
-            <View key={change.id} style={s.changeRow}>
-              <View style={s.changeText}>
-                <Text style={s.changeWhen}>{change.when}</Text>
-                <Text style={s.changeReason}>{change.subject} · {change.reason}</Text>
+          {auth.serverMode ? (
+            <Text style={s.emptyText}>시간표 변경은 ‘시간표 변경’ 메뉴에서 등록하고, 교무실·현관 TV 보드에서 한눈에 확인할 수 있어요.</Text>
+          ) : (
+            teacherWeekChanges.map((change) => (
+              <View key={change.id} style={s.changeRow}>
+                <View style={s.changeText}>
+                  <Text style={s.changeWhen}>{change.when}</Text>
+                  <Text style={s.changeReason}>{change.subject} · {change.reason}</Text>
+                </View>
+                <Pill label={change.kind} tone={change.kind === '결강' ? 'red' : change.kind === '보강' ? 'blue' : 'orange'} />
               </View>
-              <Pill label={change.kind} tone={change.kind === '결강' ? 'red' : change.kind === '보강' ? 'blue' : 'orange'} />
-            </View>
-          ))}
+            ))
+          )}
 
           <Text style={[s.sectionTitle, s.sectionTitleGap]}>승인 대기</Text>
           {caps.approveStudents ? (
-            pendingStudents.map((student) => (
+            auth.serverMode ? (
+              <Text style={s.emptyText}>실서버 승인 목록은 왼쪽 ‘승인 관리’ 메뉴에서 확인하고 바로 승인할 수 있어요.</Text>
+            ) : (
+              pendingStudents.map((student) => (
               <View key={student.id} style={s.pendingRow}>
                 <Text style={s.pendingName}>{student.classLabel} {student.studentNumber}번 · {student.name}</Text>
                 <Text style={s.pendingMeta}>{student.requestedAt}</Text>
               </View>
             ))
+            )
           ) : (
             <Text style={s.emptyText}>학생 승인 권한이 없어 표시할 항목이 없어요.</Text>
           )}
