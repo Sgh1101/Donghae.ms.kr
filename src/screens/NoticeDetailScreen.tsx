@@ -7,10 +7,12 @@ import Card from '../components/Card';
 import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
-import { schoolNotices } from '../data/sample';
+import { useContent } from '../state/ContentProvider';
 import type { RootStackParamList } from '../navigation/types';
 import { iconSize, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { NoticeCategory } from '../types';
+import { targetGradesLabel, targetGradesOf } from '../utils/audience';
+import { deadlineInfo, formatDeadlineLabel } from '../utils/deadline';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NoticeDetail'>;
 type IoniconsName = React.ComponentProps<typeof Ionicons>['name'];
@@ -25,7 +27,8 @@ const CATEGORY_TONE: Record<NoticeCategory, PillTone> = {
 export default function NoticeDetailScreen({ route, navigation }: Props) {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
-  const notice = schoolNotices.find((item) => item.id === route.params.noticeId);
+  const { notices } = useContent();
+  const notice = notices.find((item) => item.id === route.params.noticeId);
 
   const onShare = async () => {
     if (!notice) return;
@@ -57,6 +60,8 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
   }
 
   const paragraphs = (notice.content ?? notice.summary).split('\n\n').filter(Boolean);
+  const grades = targetGradesOf(notice);
+  const deadline = deadlineInfo(notice.applyDeadline);
 
   return (
     <Screen
@@ -73,11 +78,48 @@ export default function NoticeDetailScreen({ route, navigation }: Props) {
         <View style={styles.metaRow}>
           <Pill label={notice.category} tone={CATEGORY_TONE[notice.category]} />
           {notice.isNew ? <Pill label="NEW" tone="blue" solid /> : null}
+          {deadline ? (
+            <Pill
+              label={deadline.label}
+              tone={deadline.days <= 1 ? 'red' : deadline.days <= 3 ? 'orange' : 'blue'}
+              solid={deadline.urgent}
+            />
+          ) : null}
           <Text style={styles.date}>{notice.date}</Text>
         </View>
         <Text style={styles.title}>{notice.title}</Text>
         <Text style={styles.summary}>{notice.summary}</Text>
       </Card>
+
+      {/* 신청·접수 정보 — 마감일과 대상 학년을 본문 위에서 바로 보여 준다 (조사보고 P4) */}
+      {deadline || grades.length > 0 || notice.applyMethod ? (
+        <Card>
+          <View style={styles.applyBlock}>
+            <View style={styles.applyRow}>
+              <Ionicons name="people-outline" size={iconSize.footnote} color={c.secondaryText} />
+              <Text style={styles.applyLabel}>대상</Text>
+              <Text style={styles.applyValue}>{targetGradesLabel(grades)}</Text>
+            </View>
+            {notice.applyDeadline ? (
+              <View style={styles.applyRow}>
+                <Ionicons name="time-outline" size={iconSize.footnote} color={c.secondaryText} />
+                <Text style={styles.applyLabel}>신청 마감</Text>
+                <Text style={styles.applyValue}>
+                  {formatDeadlineLabel(notice.applyDeadline)}
+                  {deadline ? ` · ${deadline.label}` : ''}
+                </Text>
+              </View>
+            ) : null}
+            {notice.applyMethod ? (
+              <View style={styles.applyRow}>
+                <Ionicons name="paper-plane-outline" size={iconSize.footnote} color={c.secondaryText} />
+                <Text style={styles.applyLabel}>신청 방법</Text>
+                <Text style={styles.applyValue}>{notice.applyMethod}</Text>
+              </View>
+            ) : null}
+          </View>
+        </Card>
+      ) : null}
 
       <SectionHeader title="공지 내용" />
       <Card>
@@ -194,6 +236,10 @@ function createStyles(c: Palette) {
       gap: spacing.sm,
       marginBottom: spacing.md,
     },
+    applyBlock: { gap: spacing.sm, paddingVertical: 2 },
+    applyRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+    applyLabel: { ...typography.footnote, color: c.secondaryText, width: 58 },
+    applyValue: { ...typography.footnote, fontWeight: '600', color: c.text, flex: 1, lineHeight: 19 },
     date: {
       ...typography.footnote,
       color: c.secondaryText,

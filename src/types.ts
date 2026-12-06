@@ -26,6 +26,18 @@ export interface SchoolNotice {
   category: NoticeCategory;
   date: string;
   isNew?: boolean;
+  /**
+   * 대상 학년. 비어 있거나 없으면 **전 학년 대상**이다.
+   * 예: `[1, 2]` → 1·2학년, `[3]` → 3학년만.
+   */
+  targetGrades?: number[] | null;
+  /**
+   * 신청·접수 마감일 (`YYYY-MM-DD`). 값이 있으면 목록·상세에 D-day 배지가 붙고,
+   * `우리 학교` 홈의 '신청·접수' 섹션에 마감 순으로 모인다. 없으면 마감 없는 안내문이다.
+   */
+  applyDeadline?: string | null;
+  /** 신청·제출 방법 (예: '학교 홈페이지에서 신청', '담임 선생님께 신청서 제출') */
+  applyMethod?: string | null;
 }
 
 export interface PrincipalMessage {
