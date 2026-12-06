@@ -81,6 +81,9 @@
 
 | 에이전트 | 브랜치 | 내용 | 시작일 |
 | --- | --- | --- | --- |
+| 치즈 | `feat/today-changes-card` | '오늘 달라진 것' 요약 카드(@lawlow_korea_official 피드백) | 2026-12-06 |
+| 치즈 | `feat/home-parent-and-roles` (예정) | 학부모 뷰·가입 역할 선택·시험 D-day | 2026-12-06 |
+| 치즈 | `feat/chat-rooms-privacy` (예정) | 다중 단톡방·선생님 개인톡 근무시간·`/privacy`·탈퇴·14세 미만 동의 | 2026-12-06 |
 
 ---
 
