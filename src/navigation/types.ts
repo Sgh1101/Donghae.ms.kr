@@ -8,6 +8,12 @@ export type TabParamList = {
   Class: undefined;
   Chat: undefined;
   Admin: undefined;
+  /** 학부모 화면 — 가정통신문 목록 */
+  ParentLetters: undefined;
+  /** 학부모 화면 — 급식 */
+  ParentMeals: undefined;
+  /** 학부모 화면 — 시험 D-day */
+  ParentExams: undefined;
 };
 
 export type RootStackParamList = {
@@ -28,6 +34,8 @@ export type RootStackParamList = {
   Vacation: undefined;
   /** 학교 생활 안내 (부서 연락처·교내 공간·상벌점) — 웹 경로 `/guide` */
   Guide: undefined;
+  /** 시험 D-day · 시험 범위 · 수행평가 마감 — 웹 경로 `/exams` */
+  Exams: undefined;
   /** 선생님 모바일 화면 — 웹 경로 `/teacher` */
   Teacher: undefined;
   /** 선생님 PC 대시보드 — 웹 경로 `/admin` (1280px 이상 2단) */

@@ -73,13 +73,13 @@ function TeacherMobileContent() {
   const writes = useTeacherWrites();
 
   const [role, setRole] = useState<TeacherRole>(() =>
-    auth.role && auth.role !== 'student' ? auth.role : 'homeroom_teacher',
+    auth.role && auth.role !== 'student' && auth.role !== 'parent' ? auth.role : 'homeroom_teacher',
   );
   const [section, setSection] = useState<Section>('home');
   const [openFormId, setOpenFormId] = useState<TeacherFormId | null>(null);
 
   useEffect(() => {
-    if (auth.role && auth.role !== 'student') setRole(auth.role);
+    if (auth.role && auth.role !== 'student' && auth.role !== 'parent') setRole(auth.role);
   }, [auth.role]);
 
   const caps = capabilitiesFor(role);

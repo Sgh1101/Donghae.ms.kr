@@ -33,7 +33,7 @@ import type {
  * 서버 행 타입 (0001·0002 스키마)
  * ------------------------------------------------------------------ */
 
-export type AppRole = 'principal' | 'vice_principal' | 'homeroom_teacher' | 'subject_teacher' | 'student';
+export type AppRole = 'principal' | 'vice_principal' | 'homeroom_teacher' | 'subject_teacher' | 'student' | 'parent';
 export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
 
 export interface ProfileRow {
@@ -389,6 +389,15 @@ export async function completePendingRegistration(userId: string, email?: string
   if (email && pending.email.toLowerCase() !== email.toLowerCase()) return null;
   if (pending.kind === 'student') {
     await registerStudent({ userId, name: pending.name, studentNumber: pending.studentNumber, email: pending.email });
+  } else if (pending.kind === 'parent') {
+    await registerParent({
+      userId,
+      name: pending.name,
+      email: pending.email,
+      childGrade: pending.childGrade,
+      childClassNo: pending.childClassNo,
+      relationship: pending.relationship,
+    });
   } else {
     await registerTeacher({ userId, name: pending.name, subject: pending.subject, email: pending.email });
   }
@@ -425,6 +434,42 @@ export interface PendingStudentItem {
   classNo: number | null;
   studentSeq: number | null;
   requestedAt: string;
+}
+
+export interface PendingParentItem {
+  membershipId: string;
+  profileId: string;
+  name: string;
+  classLabel: string;
+  relationship: string | null;
+  requestedAt: string;
+}
+
+/**
+ * 학부모 자가 가입 — 0007(`register_parent`)이 적용된 서버에서만 프로필·소속을 만든다.
+ * 미적용 서버에서는 RPC가 없어 오류가 나고, 앱은 "0007 적용 후 연결" 안내를 보여 준다.
+ */
+export interface ParentRegistrationInput {
+  userId: string;
+  name: string;
+  email: string;
+  childGrade: number;
+  childClassNo: number;
+  relationship: string;
+}
+
+export async function registerParent(input: ParentRegistrationInput): Promise<ProfileRow> {
+  const client = requireSupabase();
+  const { data, error } = await client.rpc('register_parent', {
+    p_display_name: input.name,
+    p_child_grade: input.childGrade,
+    p_child_class_no: input.childClassNo,
+    p_relationship: input.relationship,
+  });
+  if (error) throw error;
+  const profile = Array.isArray(data) ? data[0] : data;
+  if (!profile) throw new Error('학부모 계정 정보를 받지 못했어요.');
+  return profile as ProfileRow;
 }
 
 /** 담임이 승인할 학생 (담임 반) · 교장·교감은 학교 전체 */

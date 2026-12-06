@@ -26,7 +26,22 @@ export interface PendingTeacherRegistration {
   createdAt: string;
 }
 
-export type PendingRegistration = PendingStudentRegistration | PendingTeacherRegistration;
+export interface PendingParentRegistration {
+  kind: 'parent';
+  name: string;
+  email: string;
+  /** 자녀 학년·반 — 학부모 계정은 자녀의 반 자료를 읽는다 */
+  childGrade: number;
+  childClassNo: number;
+  /** 보호자 관계 (예: '보호자', '모', '부') */
+  relationship: string;
+  createdAt: string;
+}
+
+export type PendingRegistration =
+  | PendingStudentRegistration
+  | PendingTeacherRegistration
+  | PendingParentRegistration;
 
 export async function savePendingRegistration(pending: PendingRegistration): Promise<void> {
   try {
@@ -41,7 +56,7 @@ export async function loadPendingRegistration(): Promise<PendingRegistration | n
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as PendingRegistration;
-    if (parsed.kind !== 'student' && parsed.kind !== 'teacher') return null;
+    if (parsed.kind !== 'student' && parsed.kind !== 'teacher' && parsed.kind !== 'parent') return null;
     return parsed;
   } catch {
     return null;

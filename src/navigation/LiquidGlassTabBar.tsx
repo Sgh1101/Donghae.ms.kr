@@ -17,6 +17,9 @@ const TAB_ICONS: Record<string, { active: IoniconsName; inactive: IoniconsName }
   Class: { active: 'people', inactive: 'people-outline' },
   Chat: { active: 'chatbubbles', inactive: 'chatbubbles-outline' },
   Admin: { active: 'settings', inactive: 'settings-outline' },
+  ParentLetters: { active: 'mail', inactive: 'mail-outline' },
+  ParentMeals: { active: 'restaurant', inactive: 'restaurant-outline' },
+  ParentExams: { active: 'alarm', inactive: 'alarm-outline' },
 };
 
 /**

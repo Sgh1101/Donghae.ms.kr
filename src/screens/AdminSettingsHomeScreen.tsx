@@ -19,6 +19,7 @@ import ProgressBar from '../components/ProgressBar';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { schoolProfile } from '../data/sample';
+import { useViewMode } from '../data/useViewMode';
 import { useTimetable } from '../state/TimetableProvider';
 import type { AdminStackParamList } from '../navigation/AdminStackTypes';
 import { radius, spacing, touch, typography, useColors, type Palette } from '../theme';
@@ -57,6 +58,7 @@ export default function AdminSettingsHomeScreen() {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
   const [adminCode, setAdminCode] = useState('');
+  const view = useViewMode();
   const [notify, setNotify] = useState<Record<NotifyKey, boolean>>({
     meal: true,
     assignment: true,
@@ -170,6 +172,26 @@ export default function AdminSettingsHomeScreen() {
           isLast
           onPress={() => navigation.navigate('StudentAccount')}
         />
+      </Card>
+
+      {/* 보기 화면 — 학생 / 학부모 (학부모는 반 톡 대신 공지·가정통신문·급식·시험) */}
+      <SectionHeader title="보기 화면" caption="학생 · 학부모" />
+      <Card>
+        <Text style={styles.viewModeTitle}>{view.isParent ? '학부모 화면' : '학생 화면'}</Text>
+        <Text style={styles.viewModeSub}>
+          {view.isParent
+            ? '학급 단톡(반 톡)을 숨기고 학교 공지 · 가정통신문 동의/제출 · 급식 · 시험 D-day를 보여 줘요.'
+            : '우리 학교 · 시간표 · 우리 반 · 반 톡을 모두 보여 줘요.'}
+        </Text>
+        <View style={styles.viewModeSegment}>
+          <ChoiceChip label="학생 화면" selected={!view.isParent} onPress={() => view.setMode('student')} />
+          <ChoiceChip label="학부모 화면" selected={view.isParent} onPress={() => view.setMode('parent')} />
+        </View>
+        <Text style={styles.viewModeNote}>
+          {view.fixedByAccount
+            ? '학부모 계정으로 로그인해서 항상 학부모 화면이에요.'
+            : '학부모 계정으로 가입하면 승인 후 자동으로 학부모 화면으로 열려요. 지금은 미리보기 전환이에요.'}
+        </Text>
       </Card>
 
       {/* 관리자 모드 */}
@@ -624,6 +646,27 @@ function createStyles(c: Palette) {
       textAlign: 'center',
       marginTop: spacing.xl,
       lineHeight: 18,
+    },
+    viewModeTitle: {
+      ...typography.headline,
+      color: c.text,
+    },
+    viewModeSub: {
+      ...typography.footnote,
+      color: c.secondaryText,
+      marginTop: 4,
+      lineHeight: 19,
+    },
+    viewModeSegment: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+      marginTop: spacing.s12,
+    },
+    viewModeNote: {
+      ...typography.caption,
+      color: c.secondaryText,
+      marginTop: spacing.sm,
+      lineHeight: 17,
     },
 
     /* 시간표 변경 */
