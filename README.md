@@ -1,7 +1,7 @@
 # 🍎 ClassBoard
 
 > **우리 학교 + 우리 반, 한 앱에.**
-> 한빛중학교 2학년 1반에서 시작한 학교 생활 앱 — 지금은 **초기 골격(Phase 1)** 상태입니다.
+> 중·고등학교의 "우리 학교 + 우리 반" 정보를 한 앱에 모으는 프로젝트 — 화면 예시는 **한빛중학교 2학년 1반**(가상의 학교) 기준이며, 지금은 **초기 골격(Phase 1)** 상태입니다.
 
 [![Phase](https://img.shields.io/badge/Phase-1%20저장소%20세팅-blue)]()
 [![Platform](https://img.shields.io/badge/Platform-Android%20(Play%20Store)-green)]()

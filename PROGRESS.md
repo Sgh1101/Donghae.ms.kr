@@ -69,7 +69,7 @@
 ## Phase 3 — NEIS 연동 & 관리자 모드/저장소 ⚪
 
 ### 3-A. 외부 데이터 (NEIS 교육정보 개방 포털)
-- [ ] 나이스 학교 기본정보 API로 한빛중학교 `schoolCode`·`officeCode` 확정
+- [ ] 나이스 학교 기본정보 API로 대상 학교 `schoolCode`·`officeCode` 확정
 - [ ] 급식 식단 API (`mealServiceDietInfo`) → `Meal` 타입으로 변환
 - [ ] 학사일정 API (`SchoolSchedule`) → `AcademicEvent` 변환
 - [ ] API 키 `.env` 관리 + 실패 시 샘플 데이터 폴백
