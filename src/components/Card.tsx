@@ -1,7 +1,7 @@
 import React from 'react';
-import { StyleSheet, View, type ViewProps } from 'react-native';
+import { type ViewProps } from 'react-native';
 
-import { corner, radius, shadow, spacing, useColors } from '../theme';
+import Glass from './Glass';
 
 interface CardProps extends ViewProps {
   /** 안쪽 여백을 직접 잡고 싶을 때 padding={false} */
@@ -9,37 +9,17 @@ interface CardProps extends ViewProps {
 }
 
 /**
- * 애플 그룹 리스트 스타일 카드
- *  - 바탕: 회색(systemGroupedBackground) 위 흰 카드(secondarySystemGroupedBackground)
- *  - 여백 16pt (iOS 표준 콘텐츠 여백)
- *  - 모서리 20pt + 연속 곡률(borderCurve: 'continuous')
- *  - 그림자는 아주 얕게. iOS는 카드에 그림자를 거의 쓰지 않고 "면 대비"로 구분한다.
+ * Liquid Glass 카드 (iOS 26/27).
+ *  - 반투명 유리 바탕 + 흐림 + 1px 광택 테두리 + 낮고 넓은 그림자
+ *  - 여백 16pt (iOS 표준 콘텐츠 여백), 모서리 20pt 연속 곡률
+ *  - 배경 그라데이션이 유리 너머로 옅게 비친다
+ *
+ * 유리 질감·테두리·그림자는 `Glass`가 담당한다 (탭바·시트와 같은 한 벌).
  */
 export default function Card({ style, padded = true, children, ...rest }: CardProps) {
-  const c = useColors();
-
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: c.card },
-        padded && styles.padded,
-        style,
-      ]}
-      {...rest}
-    >
+    <Glass style={style} padded={padded} {...rest}>
       {children}
-    </View>
+    </Glass>
   );
 }
-
-const styles = StyleSheet.create({
-  card: {
-    borderRadius: radius.lg,
-    ...corner,
-    ...shadow,
-  },
-  padded: {
-    padding: spacing.md,
-  },
-});

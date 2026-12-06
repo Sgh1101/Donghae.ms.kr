@@ -1,7 +1,7 @@
 # 📌 PROGRESS.md — 진행상황 & 로드맵
 
 > **모든 에이전트는 작업을 시작하기 전과 끝낼 때 이 파일을 갱신합니다.** (규칙: [`AGENTS.md`](./AGENTS.md) 7번)
-> 마지막 갱신: **2026-12-06 · 치즈(동해온 앱 이름 반영 · `반 톡` 탭 · 디자인 보정)**
+> 마지막 갱신: **2026-12-06 · 치즈(Liquid Glass 전면 리디자인 — 그라데이션 배경 · 플로팅 탭바 · 유리 카드)**
 
 **현재 단계: Phase 2 — 올인원 화면 구현 (시간표·반 톡 완료)**
 **다음 단계: Phase 2 — 급식·학사일정·공지 화면, NEIS 어댑터 연결**
@@ -76,6 +76,8 @@
 - [ ] 교장 선생님 말씀 카드(주간 훈화) 화면
 
 ### 2-B. 공통 UI·UX
+- [x] **Liquid Glass 전면 리디자인 (iOS 26/27)** — `Glass`(흐림+반투명 유리+1px 광택 테두리+낮은 그림자), `GradientBackdrop`(라이트 `#D9E7FF→#F2F5FC→#E9DEF9` / 다크 `#0B1226→#05070D→#140E22`), 플로팅 알약 탭바(64pt·반경 32·선택 캡슐), 유리 카드·요일 세그먼트·공지 배너·입력창·블루 그라데이션 말풍선, `expo-blur`·`expo-linear-gradient` 추가
+- [x] 플로팅 탭바 대응 하단 여백(`tabBarSpace()` — Screen·ChatScreen), 키보드가 열리면 입력창 여백 축소·탭바 숨김(`useKeyboardVisible`)
 - [ ] Stack Navigator 도입 (탭 → 공지 상세)
 - [ ] 공지 Q&A **질문 작성 / 내 질문 수정·삭제**
 - [ ] 체크리스트 상태 **AsyncStorage 저장** (앱 재시작해도 유지)
@@ -196,3 +198,4 @@
 | 2026-12-06 | 치즈 | Apple HIG v2 적용(`feat/apple-hig-v2`): 토큰 v2(`#F2F2F7`·다크 팔레트·`useColors()`·텍스트/터치 토큰), 컴포넌트 6종 교체(알약 대비 4.5:1·inset 구분선·눌림 하이라이트), 탭바 safe-area, 44pt 터치, 입력창 `minHeight`, 여백선 16pt 통일, `expo-system-ui`·`userInterfaceStyle: automatic` (#1) | Phase 1·2 |
 | 2026-12-06 | 치즈 | 시간표 화면(`feat/timetable-screen`): `시간표` 탭·오늘 카드·요일별 목록·주간 그리드·상세 시트, `TimetableProvider`(임시시간표 상태), `utils/timetable.ts` 관리자>NEIS 병합, 설정 탭 변경 등록/삭제 | Phase 2 |
 | 2026-12-06 | 치즈 | 앱 이름 `동해온 (Donghae On)` 반영 · `반 톡` 탭(말풍선·고정 공지·신고/차단/관리자 삭제) · D-day 알약·진행바 대비 보정 (#3) | Phase 2 |
+| 2026-12-06 | 치즈 | Liquid Glass 전면 리디자인(`feat/liquid-glass-tabbar`): 플로팅 알약 탭바(선택 캡슐) · 앰비언트 그라데이션 배경 · 유리 카드/세그먼트/배너/입력창 · 블루 그라데이션 말풍선 · `expo-blur`·`expo-linear-gradient` 도입 · 키보드/탭바 간격 | Phase 2 |

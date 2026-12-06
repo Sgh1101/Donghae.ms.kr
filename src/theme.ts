@@ -72,6 +72,39 @@ export interface Palette {
   purpleSolid: string;
   graySolid: string;
   white: string;
+
+  /* ── Liquid Glass (iOS 26/27) ──
+   * 유리 면은 "반투명 바탕 + 흐림(BlurView) + 얇은 광택 테두리" 3겹으로 만든다.
+   * 참고: https://developer.apple.com/kr/design/resources/
+   */
+  /** 카드 유리 바탕 (반투명) */
+  glass: string;
+  /** 한 겹 더 진한 유리 — 플로팅 탭바·시트·입력창 */
+  glassRaised: string;
+  /** 유리 테두리 (얇은 광택) */
+  glassBorder: string;
+  /** 유리 위쪽 하이라이트 */
+  glassSheen: string;
+  /** 유리 그림자 색 */
+  glassShadow: string;
+  /** 유리 그림자 농도 */
+  glassShadowOpacity: number;
+  /** 탭바 선택 캡슐 바탕 */
+  tabCapsule: string;
+  /** 탭바 선택 캡슐 테두리 */
+  tabCapsuleBorder: string;
+  /** 유리 위에 한 단계 들어간 면 (입력창·칩·세그먼트 트랙) */
+  inputFill: string;
+  /** 화면 바탕 그라데이션 — 위 → 중간 → 아래 3단 */
+  backdrop: readonly [string, string, string];
+  /** 그라데이션 위에 얹는 대각선 광택 */
+  backdropSheen: string;
+  /** 내 말풍선 그라데이션 (왼쪽 위 → 오른쪽 아래) */
+  bubble: readonly [string, string];
+  /** 색을 얹은 유리 (반 톡 공지 배너 등) */
+  noticeGlass: string;
+  /** BlurView 틴트 — expo-blur는 라이트/다크를 따로 받는다 */
+  blurTint: 'light' | 'dark';
 }
 
 export const paletteLight: Palette = {
@@ -108,6 +141,22 @@ export const paletteLight: Palette = {
   purpleSolid: '#8E3DC0', // 흰 글자 5.87:1
   graySolid: '#6E6E73', // 흰 글자 5.07:1
   white: '#FFFFFF',
+
+  /* Liquid Glass — 라이트 */
+  glass: 'rgba(255, 255, 255, 0.58)',
+  glassRaised: 'rgba(255, 255, 255, 0.84)',
+  glassBorder: 'rgba(255, 255, 255, 0.92)',
+  glassSheen: 'rgba(255, 255, 255, 0.90)',
+  glassShadow: '#1B2A4A',
+  glassShadowOpacity: 0.1,
+  tabCapsule: 'rgba(0, 122, 255, 0.12)',
+  tabCapsuleBorder: 'rgba(255, 255, 255, 0.60)',
+  inputFill: 'rgba(120, 120, 128, 0.10)',
+  backdrop: ['#D9E7FF', '#F2F5FC', '#E9DEF9'],
+  backdropSheen: 'rgba(255, 255, 255, 0.42)',
+  bubble: ['#0A84FF', '#0066EE'],
+  noticeGlass: 'rgba(255, 159, 10, 0.12)',
+  blurTint: 'light',
 };
 
 export const paletteDark: Palette = {
@@ -144,6 +193,22 @@ export const paletteDark: Palette = {
   purpleSolid: '#8E3DC0',
   graySolid: '#6E6E73',
   white: '#FFFFFF',
+
+  /* Liquid Glass — 다크 (미드나잇 유리) */
+  glass: 'rgba(30, 34, 46, 0.62)',
+  glassRaised: 'rgba(28, 28, 30, 0.84)',
+  glassBorder: 'rgba(255, 255, 255, 0.16)',
+  glassSheen: 'rgba(255, 255, 255, 0.12)',
+  glassShadow: '#000000',
+  glassShadowOpacity: 0.55,
+  tabCapsule: 'rgba(10, 132, 255, 0.20)',
+  tabCapsuleBorder: 'rgba(255, 255, 255, 0.14)',
+  inputFill: 'rgba(120, 120, 128, 0.22)',
+  backdrop: ['#0B1226', '#05070D', '#140E22'],
+  backdropSheen: 'rgba(120, 150, 255, 0.10)',
+  bubble: ['#0A84FF', '#0066EE'],
+  noticeGlass: 'rgba(255, 159, 10, 0.16)',
+  blurTint: 'dark',
 };
 
 /** 기존 코드 호환용 (라이트 고정). 새 코드는 useColors()를 쓴다. */
@@ -289,6 +354,37 @@ export const typography = {
     letterSpacing: 0.07,
   },
 } as const;
+
+/**
+ * Liquid Glass 규격 — 플로팅 탭바·유리 카드의 치수.
+ * 32pt 알약 반경 · 64pt 높이 · 좌우 15pt · 안전영역 위 9pt.
+ */
+export const glassMetrics = {
+  /** 카드 유리 테두리 두께 */
+  borderWidth: 1,
+  /** 유리 그림자 — 낮고 넓게 */
+  shadow: {
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 10 },
+    elevation: 6,
+  },
+  tabBar: {
+    height: 64,
+    sideMargin: 15,
+    floatGap: 9,
+    radius: 32,
+    capsuleRadius: 24,
+    capsuleInset: 5,
+    icon: 21,
+    iconActive: 22,
+    label: 11,
+  },
+} as const;
+
+/** 플로팅 탭바가 화면 아래에서 차지하는 전체 높이 — 화면 하단 여백 계산에 쓴다 */
+export function tabBarSpace(bottomInset: number): number {
+  return bottomInset + glassMetrics.tabBar.floatGap + glassMetrics.tabBar.height;
+}
 
 /** 카드 그림자 — iOS는 그림자를 거의 쓰지 않는다. Android elevation만 사용. */
 export const shadow = {

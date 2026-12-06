@@ -3,6 +3,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Card from '../components/Card';
+import Glass from '../components/Glass';
 import Pill, { type PillTone } from '../components/Pill';
 import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
@@ -13,7 +14,7 @@ import {
   schoolProfile,
   todayMeal,
 } from '../data/sample';
-import { radius, shadow, spacing, typography, useColors, type Palette } from '../theme';
+import { spacing, typography, useColors, type Palette } from '../theme';
 import type { AcademicEventKind, NoticeCategory } from '../types';
 
 const CATEGORY_TONE: Record<NoticeCategory, PillTone> = {
@@ -48,14 +49,16 @@ export default function SchoolScreen() {
             onPress={() => showComingSoon(event.title)}
             accessibilityRole="button"
             accessibilityLabel={`${event.title}, ${event.dday}일 남음`}
-            style={({ pressed }) => [styles.ddayCard, pressed && styles.cardPressed]}
+            style={({ pressed }) => [styles.ddayWrap, pressed && styles.pressedCard]}
           >
-            <Pill label={event.kind} tone={EVENT_TONE[event.kind]} />
-            <Text style={styles.ddayNumber}>D-{event.dday}</Text>
-            <Text style={styles.ddayTitle} numberOfLines={2}>
-              {event.title}
-            </Text>
-            <Text style={styles.ddayDate}>{event.date}</Text>
+            <Glass style={styles.ddayCard} padded>
+              <Pill label={event.kind} tone={EVENT_TONE[event.kind]} />
+              <Text style={styles.ddayNumber}>D-{event.dday}</Text>
+              <Text style={styles.ddayTitle} numberOfLines={2}>
+                {event.title}
+              </Text>
+              <Text style={styles.ddayDate}>{event.date}</Text>
+            </Glass>
           </Pressable>
         ))}
       </View>
@@ -138,12 +141,14 @@ function createStyles(c: Palette) {
       flexDirection: 'row',
       gap: spacing.sm,
     },
+    ddayWrap: {
+      flex: 1,
+    },
     ddayCard: {
       flex: 1,
-      backgroundColor: c.card,
-      borderRadius: radius.lg,
-      padding: spacing.s12,
-      ...shadow,
+    },
+    pressedCard: {
+      opacity: 0.8,
     },
     cardPressed: {
       backgroundColor: c.cardPressed,
