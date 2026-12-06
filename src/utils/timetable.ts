@@ -11,10 +11,14 @@
  * 시각은 모두 'HH:MM' 문자열로 다루고, 계산할 때만 분 단위 숫자로 바꾼다.
  */
 
+import { HOMEROOM_TIME, LUNCH_TIME, PERIOD_TIMES, baseLastPeriod } from '../data/bellSchedule';
 import type {
   ClassTimetable,
+  DayPeriodOverride,
+  DayPlan,
   DayRelation,
   PeriodState,
+  PeriodTime,
   ResolvedDay,
   ResolvedPeriod,
   TimetableChangeKind,
@@ -136,6 +140,73 @@ export function formatDateLabel(date: Date): string {
   return `${date.getMonth() + 1}월 ${date.getDate()}일${label}`;
 }
 
+export interface ResolveDayOptions {
+  /** 날짜별 교시 수 (학사일정·교사 입력) */
+  dayOverrides?: DayPeriodOverride[];
+  /** 내 학년 — 학년별로 교시 수가 다를 때 쓴다. 없으면 전 학년 값만 적용 */
+  grade?: number | null;
+  /** 교시 시각 (기본값: 학교 일과표) */
+  periods?: PeriodTime[];
+}
+
+/**
+ * 날짜 하나의 일과(담임시간·점심·마지막 교시·하교 시각)를 만든다.
+ *
+ *  - 요일 기본값: 월·수·금 6교시, 화·목 7교시 (`bellSchedule.ts`)
+ *  - 학사일정 오버라이드가 있으면 그 학년 값을 우선하고, 요일 기본값을 넘지 않게 자른다.
+ *  - 요일은 `date`에서 계산한다 (학사일정 표의 '금' 표기는 틀린 곳이 있다).
+ */
+export function resolveDayPlan(
+  dateIso: string,
+  options: ResolveDayOptions = {},
+): DayPlan {
+  const { dayOverrides = [], grade = null, periods = PERIOD_TIMES } = options;
+  const weekday = weekdayOf(fromISODate(dateIso));
+
+  if (!weekday) {
+    return {
+      date: dateIso,
+      weekday: null,
+      lastPeriod: 0,
+      periods: [],
+      homeroom: null,
+      lunch: null,
+      dismissal: null,
+      source: 'default',
+      verified: true,
+    };
+  }
+
+  const base = baseLastPeriod(weekday);
+  const candidates = dayOverrides
+    .filter((item) => item.date === dateIso)
+    .filter(
+      (item) =>
+        item.grade === null || item.grade === undefined || (grade !== null && item.grade === grade),
+    )
+    // 학년 지정 값이 전 학년 값보다 우선
+    .sort((a, b) => Number(a.grade === null) - Number(b.grade === null));
+  const override = candidates[0];
+  const lastPeriod = override ? Math.max(0, Math.min(base, override.lastPeriod)) : base;
+  const dayPeriods = periods
+    .filter((periodTime) => periodTime.period <= lastPeriod)
+    .sort((a, b) => a.period - b.period);
+  const last = dayPeriods[dayPeriods.length - 1];
+
+  return {
+    date: dateIso,
+    weekday,
+    lastPeriod,
+    periods: dayPeriods,
+    homeroom: lastPeriod > 0 ? { start: HOMEROOM_TIME.start, end: HOMEROOM_TIME.end } : null,
+    lunch: lastPeriod >= 5 ? { start: LUNCH_TIME.start, end: LUNCH_TIME.end } : null,
+    dismissal: last ? last.end : null,
+    reason: override?.reason,
+    source: override ? 'override' : 'default',
+    verified: override ? override.verified : true,
+  };
+}
+
 /**
  * 우선순위 병합 — **관리자 임시시간표 > NEIS(정규) 시간표**
  *
@@ -149,9 +220,12 @@ export function mergeTimetableSlots(
   timetable: ClassTimetable,
   overrides: TimetableOverride[],
   date: string,
+  plan?: DayPlan,
 ): ResolvedPeriod[] {
   const weekday = weekdayOf(fromISODate(date));
   if (!weekday) return [];
+  // 그날 마지막 교시까지만 만든다 (월·수·금 6교시, 화·목 7교시, 시험일 4교시 …)
+  const lastPeriod = plan?.lastPeriod ?? baseLastPeriod(weekday);
 
   const baseByPeriod = new Map<number, TimetableSlot>();
   timetable.slots
@@ -174,6 +248,7 @@ export function mergeTimetableSlots(
 
   return timetable.periods
     .slice()
+    .filter((periodTime) => periodTime.period <= lastPeriod)
     .sort((a, b) => a.period - b.period)
     .map<ResolvedPeriod>((periodTime) => {
       const base = baseByPeriod.get(periodTime.period);
@@ -237,9 +312,11 @@ export function resolveDay(
   overrides: TimetableOverride[],
   date: string,
   now: Date = new Date(),
+  options: ResolveDayOptions = {},
 ): ResolvedDay {
   const weekday = weekdayOf(fromISODate(date));
   const todayIso = toISODate(now);
+  const plan = resolveDayPlan(date, { ...options, periods: options.periods ?? timetable.periods });
 
   let relation: DayRelation;
   if (!weekday) relation = 'closed';
@@ -248,10 +325,10 @@ export function resolveDay(
   else relation = 'future';
 
   if (!weekday) {
-    return { date, weekday: null, relation, periods: [], changeCount: 0 };
+    return { date, weekday: null, relation, periods: [], changeCount: 0, plan };
   }
 
-  const periods = mergeTimetableSlots(timetable, overrides, date);
+  const periods = mergeTimetableSlots(timetable, overrides, date, plan);
   const changeCount = periods.filter((period) => period.change).length;
 
   if (relation !== 'today') {
@@ -262,6 +339,7 @@ export function resolveDay(
       relation,
       periods: periods.map((period) => ({ ...period, state })),
       changeCount,
+      plan,
     };
   }
 
@@ -294,7 +372,33 @@ export function resolveDay(
     currentPeriod: current?.period,
     nextPeriod: next?.period,
     changeCount,
+    plan,
   };
+}
+
+/**
+ * 화면 위쪽 "오늘 몇 교시까지" 요약
+ * 오늘이 주말·휴업일이면 다음 수업일의 일과를 돌려준다 (TV·현관 보드와 같은 규칙).
+ */
+export function dayPlanSummary(
+  timetable: ClassTimetable,
+  overrides: TimetableOverride[],
+  now: Date,
+  options: ResolveDayOptions = {},
+): { plan: DayPlan; label: string; isToday: boolean } {
+  const today = resolveDay(timetable, overrides, toISODate(now), now, options);
+  if (today.relation !== 'closed' && today.plan.lastPeriod > 0) {
+    return { plan: today.plan, label: '오늘', isToday: true };
+  }
+  const next = nextSchoolDay(timetable, overrides, now, options);
+  if (next && next.weekday) {
+    return {
+      plan: next.plan,
+      label: `다음 수업일 ${WEEKDAY_LABEL[next.weekday]}요일`,
+      isToday: false,
+    };
+  }
+  return { plan: today.plan, label: '오늘', isToday: today.relation !== 'closed' };
 }
 
 /** 기준 날짜 다음의 수업일 (오늘 제외) — 주말·수업 없는 날 건너뛴다 */
@@ -302,11 +406,13 @@ export function nextSchoolDay(
   timetable: ClassTimetable,
   overrides: TimetableOverride[],
   from: Date,
+  options: ResolveDayOptions = {},
 ): ResolvedDay | null {
   for (let offset = 1; offset <= 14; offset += 1) {
     const date = addDays(from, offset);
     if (!weekdayOf(date)) continue;
-    const day = resolveDay(timetable, overrides, toISODate(date), from);
+    const day = resolveDay(timetable, overrides, toISODate(date), from, options);
+    if (day.plan.lastPeriod === 0) continue;
     if (day.periods.some((period) => period.hasClass)) return day;
   }
   return null;

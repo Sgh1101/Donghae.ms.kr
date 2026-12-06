@@ -72,7 +72,9 @@ export default function BoardClassesScreen() {
   const rows = Math.max(1, Math.ceil(classes.length / columns));
   const cardChrome = 215 + spacing.s12 * (rows - 1);
   const cardBudget = (height - 20 - cardChrome) / rows;
-  const periodHeight = Math.round(Math.min(44, Math.max(28, (cardBudget - 116) / 7)));
+  /** 그날 실제 교시 수 (월·수·금 6, 화·목 7) — 줄 높이를 교시 수로 나눈다 */
+  const periodsToday = day.classes[0]?.periods.length ?? 6;
+  const periodHeight = Math.round(Math.min(44, Math.max(28, (cardBudget - 116) / Math.max(1, periodsToday))));
 
   /** 마지막 줄이 덜 찼으면(예: 7개 반 = 4+3) 그 줄 카드를 넓혀 빈 칸을 없앤다 */
   const lastRowCount = ((classes.length - 1 + columns) % columns) + 1;
@@ -163,7 +165,8 @@ export default function BoardClassesScreen() {
 
         <View style={s.footRow}>
           <Text style={s.footText}>
-            지금 {current ? `${current}교시` : '수업 시간 아님'} · 각 반 1~7교시 · 변경된 칸은 색으로 표시돼요
+            지금 {current ? `${current}교시` : '수업 시간 아님'} · 오늘 {periodsToday}교시까지 (화·목은
+            7교시) · 변경된 칸은 색으로 표시돼요
           </Text>
           <BoardFooterNote live={board.live} note={board.error ? `오류: ${board.error}` : board.note} />
         </View>

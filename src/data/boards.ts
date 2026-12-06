@@ -21,12 +21,12 @@
  */
 
 import {
-  PERIOD_TIMES,
   SUBJECT_ROOM,
   SUBJECT_TEACHER,
   WEEK_PLAN,
   schoolProfile,
 } from './sample';
+import { PERIOD_TIMES, periodTimesFor } from './bellSchedule';
 import type { TimetableChangeKind, Weekday } from '../types';
 import {
   WEEKDAYS,
@@ -339,10 +339,12 @@ function buildDayForDate(reference: Date, weekday: Weekday, isToday: boolean): B
    *    (요일·교시가 같은 다른 반의 교사 배정을 보면서 보강 과목을 고른다)
    */
   const classDayMap = new Map<string, BoardPeriodCell[]>();
+  /** 그 요일에 실제로 있는 교시 — 월·수·금은 1~6교시, 화·목은 1~7교시 */
+  const periodsOfDay = periodTimesFor(weekday);
 
   boardClasses.forEach((classInfo) => {
     const plan = classWeeklyPlans.get(classInfo.id)!;
-    const cells: BoardPeriodCell[] = PERIOD_TIMES.map((periodTime) => {
+    const cells: BoardPeriodCell[] = periodsOfDay.map((periodTime) => {
       const subject = plan[weekday][periodTime.period - 1] ?? '자율';
       const teacherId = subjectTeacherId(subject, classInfo);
       return {
@@ -466,7 +468,7 @@ function buildDayForDate(reference: Date, weekday: Weekday, isToday: boolean): B
    *    먼저 나온 반을 남기고 뒤엣것은 '이동 수업'으로 표시하지 않고 비운다.
    */
   const teachers: BoardTeacherDay[] = boardTeachers.map((teacher) => {
-    const cells: BoardTeacherCell[] = PERIOD_TIMES.map((periodTime) => {
+    const cells: BoardTeacherCell[] = periodsOfDay.map((periodTime) => {
       const found = classes
         .map((classDay) => ({
           classDay,
@@ -596,6 +598,8 @@ export function buildLiveBoardDay(input: LiveBoardInput, now: Date = new Date())
   const { weekday } = reference;
   const bySubject = teacherIndex(input.teachers);
   const nameById = new Map(input.teachers.map((teacher) => [teacher.id, teacher.name]));
+  /** 그 요일에 실제로 있는 교시 — 월·수·금은 1~6교시, 화·목은 1~7교시 */
+  const periodsOfDay = periodTimesFor(weekday);
 
   const overridesByClass = new Map<string, Map<number, LiveBoardInput['overrides'][number]>>();
   for (const override of input.overrides) {
@@ -611,7 +615,7 @@ export function buildLiveBoardDay(input: LiveBoardInput, now: Date = new Date())
     const plan = input.plans.get(classInfo.id);
     const bucket = overridesByClass.get(classInfo.id) ?? new Map();
 
-    const periods: BoardPeriodCell[] = PERIOD_TIMES.map((periodTime) => {
+    const periods: BoardPeriodCell[] = periodsOfDay.map((periodTime) => {
       const subject = plan?.[weekday]?.[periodTime.period - 1] ?? '';
       const teacher = subject ? bySubject.get(subject) : undefined;
       const cell: BoardPeriodCell = {
@@ -688,7 +692,7 @@ export function buildLiveBoardDay(input: LiveBoardInput, now: Date = new Date())
 
   const teacherDays: BoardTeacherDay[] = input.teachers.map((teacher) => {
     const homeroom = input.classes.find((item) => item.id === teacher.homeroomClassId);
-    const cells: BoardTeacherCell[] = PERIOD_TIMES.map((periodTime) => {
+    const cells: BoardTeacherCell[] = periodsOfDay.map((periodTime) => {
       const found = classDays
         .map((classDay) => ({
           classDay,

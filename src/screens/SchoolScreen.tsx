@@ -15,8 +15,10 @@ import {
 } from '../data/sample';
 import { useAuth } from '../state/AuthProvider';
 import { useContent } from '../state/ContentProvider';
+import { useTimetable } from '../state/TimetableProvider';
 import { spacing, touch, typography, useColors, type Palette } from '../theme';
 import type { AcademicEventKind, NoticeCategory } from '../types';
+import { dayPlanSummary } from '../utils/timetable';
 import type { SchoolNavigationProp } from '../navigation/types';
 
 const CATEGORY_TONE: Record<NoticeCategory, PillTone> = {
@@ -43,11 +45,52 @@ export default function SchoolScreen() {
   const styles = useMemo(() => createStyles(c), [c]);
   const auth = useAuth();
   const { notices, newsletters, principalMessage, events, source, loading } = useContent();
+  const { timetable, overrides, dayOverrides, grade } = useTimetable();
   const recentNewsletters = newsletters.slice(0, 3);
+  const now = new Date();
+
+  // 오늘 몇 교시까지 · 하교 시각 (주말·휴업일이면 다음 수업일)
+  const daySummary = useMemo(
+    () => dayPlanSummary(timetable, overrides, now, { dayOverrides, grade }),
+    [timetable, overrides, dayOverrides, grade, now.getDate(), now.getMonth()],
+  );
+  const plan = daySummary.plan;
 
   return (
     <Screen title="우리 학교" subtitle={`${auth.school?.name ?? schoolProfile.name} · ${auth.school?.region ?? schoolProfile.region}`}>
       <ConnectionBadge />
+
+      {/* 오늘 몇 교시까지 · 하교 시각 */}
+      <Pressable
+        onPress={() => navigation.navigate('Timetable')}
+        accessibilityRole="button"
+        accessibilityLabel={`${daySummary.label} ${plan.lastPeriod}교시까지, ${
+          plan.dismissal ?? '수업 없음'
+        }. 시간표 열기`}
+        style={({ pressed }) => [styles.planWrap, pressed && styles.pressedCard]}
+      >
+        <Card style={styles.planCard}>
+          <View style={styles.planRow}>
+            <View style={styles.planIcon}>
+              <Ionicons name="time-outline" size={20} color={c.blue} />
+            </View>
+            <View style={styles.planBody}>
+              <Text style={styles.planTitle}>
+                {daySummary.label} {plan.lastPeriod > 0 ? `${plan.lastPeriod}교시까지` : '수업 없음'}
+              </Text>
+              <Text style={styles.planSub} numberOfLines={1}>
+                {plan.lastPeriod > 0
+                  ? `하교 ${plan.dismissal} · 조회 ${plan.homeroom?.start ?? '08:30'}${
+                      plan.reason ? ` · ${plan.reason}` : ''
+                    }`
+                  : plan.reason ?? '행사·휴업일이라 수업이 없어요'}
+              </Text>
+            </View>
+            {!daySummary.isToday ? <Pill label="다음 수업일" tone="gray" /> : null}
+            <Ionicons name="chevron-forward" size={18} color={c.tertiaryText} />
+          </View>
+        </Card>
+      </Pressable>
 
       {/* 다가오는 학사일정 */}
       <View style={styles.ddayRow}>
@@ -220,6 +263,38 @@ function createStyles(c: Palette) {
     },
     pressedCard: {
       opacity: 0.8,
+    },
+    planWrap: {
+      marginTop: spacing.sm,
+    },
+    planCard: {
+      paddingVertical: spacing.s12,
+    },
+    planRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s12,
+    },
+    planIcon: {
+      width: 36,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: c.blueSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    planBody: {
+      flex: 1,
+      minWidth: 0,
+      gap: 2,
+    },
+    planTitle: {
+      ...typography.headline,
+      color: c.text,
+    },
+    planSub: {
+      ...typography.footnote,
+      color: c.secondaryText,
     },
     cardPressed: {
       backgroundColor: c.cardPressed,

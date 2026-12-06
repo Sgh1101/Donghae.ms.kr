@@ -13,6 +13,7 @@ import type {
   ChecklistItem,
   ClassChatNotice,
   ClassTimetable,
+  DayPeriodOverride,
   ExamScope,
   Meal,
   Newsletter,
@@ -23,6 +24,7 @@ import type {
   TimetableSlot,
   Weekday,
 } from '../types';
+import { PERIOD_TIMES } from './bellSchedule';
 import { addDays, schoolWeekStart, toISODate, WEEKDAYS } from '../utils/timetable';
 
 export interface SchoolProfile {
@@ -71,19 +73,27 @@ export const todayMeal: Meal = {
   note: '급식 정보는 나이스(NEIS) 급식 식단 API에서 자동으로 불러옵니다.',
 };
 
+/** 오늘(기기 날짜)부터 남은 일수 — 샘플 D-day가 날짜에 맞게 따라간다 */
+function daysUntil(isoDate: string): number {
+  const today = new Date();
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const target = new Date(`${isoDate}T00:00:00`);
+  return Math.round((target.getTime() - start.getTime()) / 86_400_000);
+}
+
 export const academicEvents: AcademicEvent[] = [
-  { id: 'ev-1', title: '2학기 기말고사', date: '2026-12-15', dday: 8, kind: '시험' },
-  { id: 'ev-2', title: '과학 탐구 발표회', date: '2026-12-18', dday: 11, kind: '행사' },
-  { id: 'ev-3', title: '겨울방학식', date: '2027-01-08', dday: 32, kind: '방학' },
+  { id: 'ev-1', title: '2학기 기말고사', date: '2026-12-09', dday: daysUntil('2026-12-09'), kind: '시험' },
+  { id: 'ev-2', title: '과학 탐구 발표회', date: '2026-12-18', dday: daysUntil('2026-12-18'), kind: '행사' },
+  { id: 'ev-3', title: '겨울방학식', date: '2027-01-08', dday: daysUntil('2027-01-08'), kind: '방학' },
 ];
 
 export const schoolNotices: SchoolNotice[] = [
   {
     id: 'sn-1',
     title: '2026학년도 2학기 기말고사 시간표 안내',
-    summary: '12월 15일(화)~17일(목) 3일간 실시, 교시별 시간표와 유의 사항을 확인하세요.',
+    summary: '12월 9일(수)~11일(금) 3일간 4교시씩 실시, 교시별 시간표와 유의 사항을 확인하세요.',
     content:
-      '2026학년도 2학기 기말고사를 아래와 같이 실시합니다. 학생들은 첨부된 교시별 시간표를 확인하고, 시험 당일 준비물을 미리 챙겨 주세요.\n\n시험 기간: 2026년 12월 15일(화)~12월 17일(목)\n대상: 전 학년\n\n시험 시작 10분 전까지 입실해 주세요. 휴대전화와 전자기기는 전원을 끄고 가방에 보관하며, 답안 작성 시 안내 방송과 감독 선생님의 안내를 따라 주세요.\n\n문의 사항은 담임 선생님께 알려 주세요.',
+      '2026학년도 2학기 기말고사를 아래와 같이 실시합니다. 학생들은 첨부된 교시별 시간표를 확인하고, 시험 당일 준비물을 미리 챙겨 주세요.\n\n시험 기간: 2026년 12월 9일(수)~12월 11일(금), 하루 4교시\n대상: 전 학년\n\n시험 기간에는 4교시(12:30)로 수업을 마치고 하교합니다. 시험 시작 10분 전까지 입실해 주세요. 휴대전화와 전자기기는 전원을 끄고 가방에 보관하며, 답안 작성 시 안내 방송과 감독 선생님의 안내를 따라 주세요.\n\n문의 사항은 담임 선생님께 알려 주세요.',
     attachments: [
       { id: 'att-sn-1-1', name: '2학기_기말고사_시간표.pdf', format: 'PDF', sizeLabel: '248 KB' },
       { id: 'att-sn-1-2', name: '시험_유의사항.hwp', format: 'HWP', sizeLabel: '64 KB' },
@@ -135,7 +145,7 @@ export const newsletters: Newsletter[] = [
     title: '2026학년도 2학기 기말고사 가정통신문',
     summary: '기말고사 기간·준비물·결시생 안내를 학부모님께 알려 드립니다.',
     body:
-      '학부모님께 알려 드립니다.\n\n2026학년도 2학기 기말고사를 12월 15일(화)부터 12월 17일(목)까지 실시합니다. 시험 기간 중 학생들이 건강하게 시험에 임할 수 있도록 가정에서도 살펴 주시기 바랍니다.\n\n1. 시험 기간: 2026년 12월 15일(화) ~ 12월 17일(목)\n2. 대상: 전 학년\n3. 준비물: 필기도구, 개인 물병(투명)\n4. 유의 사항: 시험 중 휴대전화·전자기기 사용 금지, 결시 시 담임 선생님께 사전 연락\n\n첨부된 안내문과 시험 시간표를 함께 확인해 주세요.',
+      '학부모님께 알려 드립니다.\n\n2026학년도 2학기 기말고사를 12월 9일(수)부터 12월 11일(금)까지 실시합니다. 시험 기간에는 하루 4교시로 수업을 마치고 12:30에 하교합니다. 시험 기간 중 학생들이 건강하게 시험에 임할 수 있도록 가정에서도 살펴 주시기 바랍니다.\n\n1. 시험 기간: 2026년 12월 9일(수) ~ 12월 11일(금)\n2. 대상: 전 학년\n3. 준비물: 필기도구, 개인 물병(투명)\n4. 유의 사항: 시험 중 휴대전화·전자기기 사용 금지, 결시 시 담임 선생님께 사전 연락\n\n첨부된 안내문과 시험 시간표를 함께 확인해 주세요.',
     attachments: [
       { id: 'att-nl-1-1', name: '기말고사_가정통신문.pdf', format: 'PDF', sizeLabel: '312 KB' },
       { id: 'att-nl-1-2', name: '결시생_안내.hwp', format: 'HWP', sizeLabel: '58 KB' },
@@ -411,15 +421,8 @@ export const chatMessages: ChatMessage[] = [
  * 앱을 언제 열어도 오늘·주간 화면에 변경 배지가 보이도록 하기 위해서입니다.
  * ------------------------------------------------------------------ */
 
-export const PERIOD_TIMES: ClassTimetable['periods'] = [
-  { period: 1, start: '09:00', end: '09:45' },
-  { period: 2, start: '09:55', end: '10:40' },
-  { period: 3, start: '10:50', end: '11:35' },
-  { period: 4, start: '11:45', end: '12:30' },
-  { period: 5, start: '13:30', end: '14:15' },
-  { period: 6, start: '14:25', end: '15:10' },
-  { period: 7, start: '15:20', end: '16:05' },
-];
+/** 교시 시각 — `bellSchedule.ts`의 동해중 일과표를 그대로 쓴다 (5~7교시 10분 오차 수정) */
+export { PERIOD_TIMES };
 
 export const SUBJECT_TEACHER: Record<string, string> = {
   국어: '김하늘',
@@ -480,6 +483,38 @@ export const sampleTimetable: ClassTimetable = {
   periods: PERIOD_TIMES,
   slots: buildWeeklySlots(),
 };
+
+/**
+ * 날짜별 교시 수 (동해중 2026학년도 학사일정 표)
+ *
+ * 학사일정 표는 `날짜(요일 1/2/3학년 교시)` 형식이다. 표의 **요일 표기는 믿지 않는다**
+ * (12/30을 '금', 11/24를 '금'으로 적은 오류가 있다) — 요일은 앱이 `date`에서 계산한다.
+ *
+ *  - 12/9~11  기말고사 4교시 (전 학년 12:30 하교)
+ *  - 12/23     4/5/5  — 2학년 5교시
+ *  - 12/29     동해학예제 3교시
+ *  - 1/6       졸업식·종업식 (수업 없음)
+ *
+ * 12/14(6/2/6)·12/15(3/7/7)·12/24(6/6/6)처럼 표 값이 이례적인 날은 `verified: false`로 두어
+ * 화면에서 "학사일정 표 기준 · 선생님 확인 전"으로 보이게 한다. 12/21의 `0/0/0`은 행사 표기가
+ * 없어 근거가 약하므로 넣지 않았다.
+ *
+ * Phase 3에서 교사가 `/admin`에서 고치는 `day_period_overrides` 테이블로 그대로 옮긴다.
+ */
+export const sampleDayPeriodOverrides: DayPeriodOverride[] = [
+  { id: 'dp-1209', date: '2026-12-09', grade: null, lastPeriod: 4, reason: '기말고사 4시간', verified: true, source: 'academic' },
+  { id: 'dp-1210', date: '2026-12-10', grade: null, lastPeriod: 4, reason: '기말고사 4시간', verified: true, source: 'academic' },
+  { id: 'dp-1211', date: '2026-12-11', grade: null, lastPeriod: 4, reason: '기말고사 4시간', verified: true, source: 'academic' },
+  { id: 'dp-1214', date: '2026-12-14', grade: 2, lastPeriod: 2, reason: '학사일정 표 기준', verified: false, source: 'academic' },
+  { id: 'dp-1215', date: '2026-12-15', grade: 2, lastPeriod: 7, reason: '학사일정 표 기준', verified: false, source: 'academic' },
+  { id: 'dp-1216', date: '2026-12-16', grade: 2, lastPeriod: 6, reason: '학사일정 표 기준', verified: false, source: 'academic' },
+  { id: 'dp-1217', date: '2026-12-17', grade: null, lastPeriod: 3, reason: '일반동아리', verified: true, source: 'academic' },
+  { id: 'dp-1223', date: '2026-12-23', grade: 2, lastPeriod: 5, reason: '학사일정 표 기준', verified: false, source: 'academic' },
+  { id: 'dp-1224', date: '2026-12-24', grade: 2, lastPeriod: 6, reason: '학사일정 표 기준', verified: false, source: 'academic' },
+  { id: 'dp-1229', date: '2026-12-29', grade: null, lastPeriod: 3, reason: '동해학예제', verified: true, source: 'academic' },
+  { id: 'dp-1231', date: '2026-12-31', grade: null, lastPeriod: 4, reason: '학사일정 표 기준', verified: false, source: 'academic' },
+  { id: 'dp-0106', date: '2027-01-06', grade: null, lastPeriod: 0, reason: '졸업식·종업식', verified: true, source: 'academic' },
+];
 
 /** 화면에 보이는 주(주말에는 다음 주)의 월요일 기준 n번째 날짜 (월=0) */
 function thisWeekDate(dayIndex: number): string {
