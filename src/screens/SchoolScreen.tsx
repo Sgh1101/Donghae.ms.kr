@@ -238,6 +238,29 @@ export default function SchoolScreen() {
         </Card>
       </Pressable>
 
+      {/* 학교 생활 안내 — 부서 연락처·교내 공간·상벌점 (전용 화면 /guide) */}
+      <Pressable
+        onPress={() => navigation.navigate('Guide')}
+        accessibilityRole="button"
+        accessibilityLabel="학교 생활 안내. 부서 연락처, 교내 공간, 상벌점 기준 열기"
+        style={({ pressed }) => [styles.planWrap, pressed && styles.pressedCard]}
+      >
+        <Card style={styles.planCard}>
+          <View style={styles.planRow}>
+            <View style={[styles.planIcon, { backgroundColor: c.orangeSoft }]}>
+              <Ionicons name="information-circle-outline" size={20} color={c.orangeOnSoft} />
+            </View>
+            <View style={styles.planBody}>
+              <Text style={styles.planTitle}>학교 생활 안내</Text>
+              <Text style={styles.planSub} numberOfLines={1}>
+                교무실·행정실 전화 · 보건실·Wee Class 위치 · 상벌점
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.tertiaryText} />
+          </View>
+        </Card>
+      </Pressable>
+
       {/* 다가오는 학사일정 */}
       <View style={styles.ddayRow}>
         {events.map((event) => (
