@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { createNeisAdapter } from '../data/neisAdapter';
-import { sampleTimetable, sampleTimetableOverrides } from '../data/sample';
+import { gradeFromClassLabel } from '../data/bellSchedule';
+import { sampleDayPeriodOverrides, sampleTimetable, sampleTimetableOverrides } from '../data/sample';
 import {
   deleteTimetableOverride,
   fetchTimetableOverrides,
@@ -11,6 +12,7 @@ import {
 import { describeSupabaseError } from '../lib/supabase';
 import type {
   ClassTimetable,
+  DayPeriodOverride,
   TimetableChangeKind,
   TimetableOverride,
   Weekday,
@@ -45,6 +47,10 @@ export interface TimetableOverrideInput {
 interface TimetableContextValue {
   timetable: ClassTimetable;
   overrides: TimetableOverride[];
+  /** 날짜별 교시 수(학사일정·교사 입력). 지금은 샘플 — Phase 3에서 서버 `day_period_overrides` */
+  dayOverrides: DayPeriodOverride[];
+  /** 내 학년 — 학년별로 교시 수가 다른 날에 적용 */
+  grade: number;
   /** 서버 저장이 켜져 있는지 (로그인 + 반 소속) */
   serverBacked: boolean;
   /** 서버 저장·조회 오류 안내 */
@@ -62,6 +68,7 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
   const auth = useAuth();
   const [timetable, setTimetable] = useState<ClassTimetable>(() => sampleTimetable);
   const [overrides, setOverrides] = useState<TimetableOverride[]>(() => sampleTimetableOverrides);
+  const [dayOverrides] = useState<DayPeriodOverride[]>(() => sampleDayPeriodOverrides);
   const [syncError, setSyncError] = useState<string | null>(null);
   const sequence = useRef(0);
 
@@ -233,13 +240,25 @@ export function TimetableProvider({ children }: { children: React.ReactNode }) {
     () => ({
       timetable,
       overrides,
+      dayOverrides,
+      grade: gradeFromClassLabel(auth.classLabel ?? timetable.classLabel),
       serverBacked,
       syncError,
       addOverride,
       removeOverride,
       resetOverrides,
     }),
-    [timetable, overrides, serverBacked, syncError, addOverride, removeOverride, resetOverrides],
+    [
+      timetable,
+      overrides,
+      dayOverrides,
+      auth.classLabel,
+      serverBacked,
+      syncError,
+      addOverride,
+      removeOverride,
+      resetOverrides,
+    ],
   );
 
   return <TimetableContext.Provider value={value}>{children}</TimetableContext.Provider>;

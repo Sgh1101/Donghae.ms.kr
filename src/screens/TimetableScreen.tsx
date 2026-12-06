@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import Card from '../components/Card';
 import ConnectionBadge from '../components/ConnectionBadge';
+import DayPlanBanner from '../components/DayPlanBanner';
 import Glass from '../components/Glass';
 import Pill, { type PillTone } from '../components/Pill';
 import ProgressBar from '../components/ProgressBar';
@@ -11,10 +12,11 @@ import Screen from '../components/Screen';
 import SectionHeader from '../components/SectionHeader';
 import { useTimetable } from '../state/TimetableProvider';
 import { glassMetrics, radius, spacing, touch, typography, useColors, type Palette } from '../theme';
-import type { ResolvedDay, ResolvedPeriod, TimetableChangeKind, Weekday } from '../types';
+import type { DayPlan, ResolvedDay, ResolvedPeriod, TimetableChangeKind, Weekday } from '../types';
 import {
   CHANGE_TONE,
   WEEKDAY_LABEL,
+  dayPlanSummary,
   formatDateLabel,
   fromISODate,
   nextSchoolDay,
@@ -22,6 +24,7 @@ import {
   resolveDay,
   toISODate,
   weekDates,
+  type ResolveDayOptions,
 } from '../utils/timetable';
 
 /** 과목별 색 역할 — 시간표 칸을 눈으로 빠르게 구분한다. (색만으로 구분하지 않도록 과목명을 항상 같이 쓴다) */
@@ -94,6 +97,18 @@ function minutesOf(date: Date): number {
   return date.getHours() * 60 + date.getMinutes();
 }
 
+/** 지금이 그 시간대(조회·점심) 안인지 */
+function inWindow(
+  window: { start: string; end: string } | null,
+  now: Date,
+): boolean {
+  if (!window) return false;
+  const minutes = minutesOf(now);
+  const start = parseTime(window.start);
+  const end = parseTime(window.end);
+  return start !== null && end !== null && minutes >= start && minutes < end;
+}
+
 /** '내일' / '월요일' — 다음 수업일을 사람 말로 */
 function upcomingLabel(dateIso: string, now: Date): string {
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
@@ -109,10 +124,14 @@ function upcomingLabel(dateIso: string, now: Date): string {
 export default function TimetableScreen() {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
-  const { timetable, overrides, syncError } = useTimetable();
+  const { timetable, overrides, dayOverrides, grade, syncError } = useTimetable();
   const now = useNow();
 
   const todayIso = toISODate(now);
+  const resolveOptions = useMemo<ResolveDayOptions>(
+    () => ({ dayOverrides, grade }),
+    [dayOverrides, grade],
+  );
   const week = useMemo(() => weekDates(now), [todayIso]);
   const [selectedDay, setSelectedDay] = useState<Weekday>(() => {
     const day = now.getDay();
@@ -122,19 +141,30 @@ export default function TimetableScreen() {
   const [detail, setDetail] = useState<{ date: string; period: number } | null>(null);
 
   const today = useMemo(
-    () => resolveDay(timetable, overrides, todayIso, now),
-    [timetable, overrides, todayIso, now],
+    () => resolveDay(timetable, overrides, todayIso, now, resolveOptions),
+    [timetable, overrides, todayIso, now, resolveOptions],
   );
 
   const selectedDate = week.find((day) => day.weekday === selectedDay)?.date ?? todayIso;
   const selected = useMemo(
-    () => resolveDay(timetable, overrides, selectedDate, now),
-    [timetable, overrides, selectedDate, now],
+    () => resolveDay(timetable, overrides, selectedDate, now, resolveOptions),
+    [timetable, overrides, selectedDate, now, resolveOptions],
   );
 
   const weekResolved = useMemo(
-    () => week.map((day) => resolveDay(timetable, overrides, day.date, now)),
-    [week, timetable, overrides, now],
+    () => week.map((day) => resolveDay(timetable, overrides, day.date, now, resolveOptions)),
+    [week, timetable, overrides, now, resolveOptions],
+  );
+
+  const nextDay = useMemo(
+    () => nextSchoolDay(timetable, overrides, now, resolveOptions),
+    [timetable, overrides, now, resolveOptions],
+  );
+
+  /** 배너 — 오늘이 수업일이면 오늘, 주말·휴업일이면 다음 수업일 */
+  const banner = useMemo(
+    () => dayPlanSummary(timetable, overrides, now, resolveOptions),
+    [timetable, overrides, now, resolveOptions],
   );
 
   const weekCaption = `${week[0].month}월 ${week[0].dayNumber}일 ~ ${week[week.length - 1].month}월 ${
@@ -152,7 +182,8 @@ export default function TimetableScreen() {
     <Screen title="시간표" subtitle={`${timetable.classLabel} · ${timetable.semesterLabel}`}>
       <ConnectionBadge compact />
       {syncError ? <Text style={styles.syncError}>{syncError}</Text> : null}
-      <TodayCard today={today} now={now} />
+      <DayPlanBanner plan={banner.plan} label={banner.label} />
+      <TodayCard today={today} now={now} nextDay={nextDay} />
 
       <SectionHeader
         title={showingThisWeek ? '이번 주' : '다음 주'}
@@ -197,14 +228,34 @@ export default function TimetableScreen() {
           </Glass>
 
           <Card padded={false}>
-            {selected.periods.map((period, index) => (
-              <PeriodRow
-                key={period.period}
-                period={period}
+            {selected.plan.homeroom ? (
+              <TimeBandRow
+                icon="people-outline"
+                label="담임시간(조회)"
+                time={`${selected.plan.homeroom.start} – ${selected.plan.homeroom.end}`}
+                active={selected.date === todayIso && inWindow(selected.plan.homeroom, now)}
                 styles={styles}
-                isLast={index === selected.periods.length - 1}
               />
+            ) : null}
+            {selected.periods.map((period, index) => (
+              <React.Fragment key={period.period}>
+                {selected.plan.lunch && period.period === 5 ? (
+                  <TimeBandRow
+                    icon="restaurant-outline"
+                    label="점심시간"
+                    time={`${selected.plan.lunch.start} – ${selected.plan.lunch.end}`}
+                    active={selected.date === todayIso && inWindow(selected.plan.lunch, now)}
+                    styles={styles}
+                  />
+                ) : null}
+                <PeriodRow
+                  period={period}
+                  styles={styles}
+                  isLast={index === selected.periods.length - 1}
+                />
+              </React.Fragment>
             ))}
+            <DismissalRow plan={selected.plan} styles={styles} />
           </Card>
         </>
       ) : (
@@ -214,16 +265,22 @@ export default function TimetableScreen() {
               <View style={styles.timeColumn}>
                 <Text style={styles.gridHeaderTime}>교시</Text>
               </View>
-              {week.map((day) => (
-                <View key={day.weekday} style={styles.gridHeaderCell}>
-                  <Text style={[styles.gridDayLabel, day.isToday && styles.gridTodayText]}>
-                    {WEEKDAY_LABEL[day.weekday]}
-                  </Text>
-                  <Text style={[styles.gridDateLabel, day.isToday && styles.gridTodayText]}>
-                    {day.dayNumber}
-                  </Text>
-                </View>
-              ))}
+              {week.map((day) => {
+                const resolved = weekResolved.find((entry) => entry.date === day.date);
+                const planBadge =
+                  resolved?.plan.source === 'override' ? `${resolved.plan.lastPeriod}교시` : null;
+                return (
+                  <View key={day.weekday} style={styles.gridHeaderCell}>
+                    <Text style={[styles.gridDayLabel, day.isToday && styles.gridTodayText]}>
+                      {WEEKDAY_LABEL[day.weekday]}
+                    </Text>
+                    <Text style={[styles.gridDateLabel, day.isToday && styles.gridTodayText]}>
+                      {day.dayNumber}
+                    </Text>
+                    {planBadge ? <Text style={styles.gridDayPlan}>{planBadge}</Text> : null}
+                  </View>
+                );
+              })}
             </View>
 
             {timetable.periods.map((periodTime) => (
@@ -235,7 +292,12 @@ export default function TimetableScreen() {
                 {weekResolved.map((day) => {
                   const period = day.periods.find((entry) => entry.period === periodTime.period);
                   if (!period) {
-                    return <View key={day.weekday} style={styles.gridCell} />;
+                    // 그 요일에 없는 교시 — 7교시는 화·목요일만 있다
+                    return (
+                      <View key={day.weekday} style={[styles.gridCell, styles.gridCellOff]}>
+                        <Text style={styles.gridCellOffText}>—</Text>
+                      </View>
+                    );
                   }
                   const tone = period.hasClass ? subjectTone(period.subject) : 'gray';
                   const soft = softColors(c, tone);
@@ -289,7 +351,8 @@ export default function TimetableScreen() {
 
       <Text style={styles.footnote}>
         NEIS 정규 시간표에 관리자 변경(보강·결강·단축·특별실)을 덮어쓴 결과예요. 변경 등록은 설정
-        탭에서 할 수 있습니다.
+        탭에서 할 수 있습니다.{'\n'}7교시는 화·목요일에만 있고, 시험·행사로 교시가 줄어든 날은 학사일정을
+        따라 하교 시각까지 표시해요.
       </Text>
 
       <Modal
@@ -369,18 +432,28 @@ export default function TimetableScreen() {
   );
 }
 
-/** 상단 '오늘' 카드 — 지금 진행 중인 교시와 다음 교시를 한눈에 */
-function TodayCard({ today, now }: { today: ResolvedDay; now: Date }) {
+/** 상단 '오늘' 카드 — 지금 하는 일(조회·수업·점심·하교)과 다음 교시를 한눈에 */
+function TodayCard({
+  today,
+  now,
+  nextDay,
+}: {
+  today: ResolvedDay;
+  now: Date;
+  nextDay: ResolvedDay | null;
+}) {
   const c = useColors();
   const styles = useMemo(() => createStyles(c), [c]);
-  const { timetable, overrides } = useTimetable();
   const nowMinutes = minutesOf(now);
+  const plan = today.plan;
 
   const eyebrow = `오늘 · ${formatDateLabel(now)}`;
-  const classCount = today.periods.filter((period) => period.hasClass).length;
-  const meta = `오늘 ${classCount}교시${
-    today.changeCount > 0 ? ` · 변경 ${today.changeCount}건` : ''
-  }`;
+  const meta =
+    plan.lastPeriod > 0
+      ? `오늘 ${plan.lastPeriod}교시까지 · 하교 ${plan.dismissal}${
+          today.changeCount > 0 ? ` · 변경 ${today.changeCount}건` : ''
+        }`
+      : '오늘은 수업이 없어요';
 
   const nextRow = (next: ResolvedPeriod) => (
     <View style={styles.heroNextRow}>
@@ -392,9 +465,8 @@ function TodayCard({ today, now }: { today: ResolvedDay; now: Date }) {
   );
 
   if (today.relation === 'closed') {
-    const nextDay = nextSchoolDay(timetable, overrides, now);
     const nextFirst = nextDay?.periods.find((period) => period.hasClass);
-    const nextCount = nextDay?.periods.filter((period) => period.hasClass).length ?? 0;
+    const nextPlan = nextDay?.plan;
     return (
       <Card style={styles.hero}>
         <View style={styles.heroTop}>
@@ -403,10 +475,49 @@ function TodayCard({ today, now }: { today: ResolvedDay; now: Date }) {
         </View>
         <Text style={styles.heroTitle}>오늘은 수업이 없어요</Text>
         <Text style={styles.heroBody}>
-          {nextDay && nextFirst && nextDay.weekday
-            ? `${WEEKDAY_LABEL[nextDay.weekday]}요일은 ${nextCount}교시, ${nextFirst.subject}로 시작해요.`
+          {nextDay && nextPlan && nextDay.weekday
+            ? `${WEEKDAY_LABEL[nextDay.weekday]}요일은 ${nextPlan.lastPeriod}교시까지 · ${
+                nextPlan.dismissal
+              } 하교${nextFirst ? ` (${nextFirst.subject}로 시작)` : ''}`
             : '다음 수업일 정보가 없습니다.'}
         </Text>
+        {nextFirst ? nextRow(nextFirst) : null}
+      </Card>
+    );
+  }
+
+  // 종업식·행사로 수업이 없는 날
+  if (plan.lastPeriod === 0) {
+    return (
+      <Card style={styles.hero}>
+        <View style={styles.heroTop}>
+          <Text style={styles.heroEyebrow}>{eyebrow}</Text>
+          <Pill label="수업 없음" tone="gray" />
+        </View>
+        <Text style={styles.heroTitle}>오늘은 수업이 없어요</Text>
+        <Text style={styles.heroBody}>{plan.reason ?? '행사·휴업일이라 수업이 없어요.'}</Text>
+        <Text style={styles.heroMeta}>{meta}</Text>
+      </Card>
+    );
+  }
+
+  // 1) 담임시간(조회) 08:30–08:50
+  if (plan.homeroom && inWindow(plan.homeroom, now)) {
+    const end = parseTime(plan.homeroom.end) ?? nowMinutes;
+    const first = today.periods.find((period) => period.hasClass);
+    return (
+      <Card style={styles.hero}>
+        <View style={styles.heroTop}>
+          <Text style={styles.heroEyebrow}>{eyebrow}</Text>
+          <Pill label="조회 시간" tone="blue" solid />
+        </View>
+        <Text style={styles.heroTitle}>담임시간(조회)</Text>
+        <Text style={styles.heroBody}>
+          {plan.homeroom.start} – {plan.homeroom.end} · {Math.max(0, end - nowMinutes)}분 남음
+          {first ? ` · ${first.start} 1교시 시작` : ''}
+        </Text>
+        {first ? nextRow(first) : null}
+        <Text style={styles.heroMeta}>{meta}</Text>
       </Card>
     );
   }
@@ -453,12 +564,33 @@ function TodayCard({ today, now }: { today: ResolvedDay; now: Date }) {
           {current.change?.reason ? ` · ${current.change.reason}` : ''}
         </Text>
         {next ? nextRow(next) : null}
+        <Text style={styles.heroMeta}>{meta}</Text>
+      </Card>
+    );
+  }
+
+  // 2) 점심시간 12:30–13:20
+  if (plan.lunch && inWindow(plan.lunch, now)) {
+    const end = parseTime(plan.lunch.end) ?? nowMinutes;
+    return (
+      <Card style={styles.hero}>
+        <View style={styles.heroTop}>
+          <Text style={styles.heroEyebrow}>{eyebrow}</Text>
+          <Pill label="점심 시간" tone="orange" solid />
+        </View>
+        <Text style={styles.heroTitle}>점심 시간</Text>
+        <Text style={styles.heroBody}>
+          {plan.lunch.start} – {plan.lunch.end} · {Math.max(0, end - nowMinutes)}분 남음
+        </Text>
+        {next ? nextRow(next) : null}
+        <Text style={styles.heroMeta}>{meta}</Text>
       </Card>
     );
   }
 
   if (next) {
     const beforeSchool = next.period === 1;
+    const startMinutes = parseTime(next.start) ?? nowMinutes;
     return (
       <Card style={styles.hero}>
         <View style={styles.heroTop}>
@@ -468,30 +600,90 @@ function TodayCard({ today, now }: { today: ResolvedDay; now: Date }) {
         <Text style={styles.heroTitle}>{beforeSchool ? `곧 ${next.period}교시` : '쉬는 시간'}</Text>
         <Text style={styles.heroBody}>
           {beforeSchool
-            ? `${next.start}에 ${next.subject} 수업이 시작해요${next.room ? ` · ${next.room}` : ''}`
-            : `다음은 ${next.period}교시 ${next.subject} · ${next.start}`}
+            ? `${plan.homeroom?.start ?? '08:30'} 조회 후 ${next.start}에 ${
+                next.subject
+              } 수업이 시작해요${next.room ? ` · ${next.room}` : ''}`
+            : `다음은 ${next.period}교시 ${next.subject} · ${next.start} (${Math.max(
+                0,
+                startMinutes - nowMinutes,
+              )}분 남음)`}
         </Text>
+        {!beforeSchool ? nextRow(next) : null}
         <Text style={styles.heroMeta}>{meta}</Text>
       </Card>
     );
   }
 
-  const nextDay = nextSchoolDay(timetable, overrides, now);
   const nextFirst = nextDay?.periods.find((period) => period.hasClass);
   return (
     <Card style={styles.hero}>
       <View style={styles.heroTop}>
         <Text style={styles.heroEyebrow}>{eyebrow}</Text>
-        <Pill label="수업 끝" tone="gray" />
+        <Pill label="하교 완료" tone="gray" />
       </View>
       <Text style={styles.heroTitle}>오늘 수업 끝</Text>
       <Text style={styles.heroBody}>
+        {plan.dismissal}에 하교했어요.{' '}
         {nextDay && nextFirst
           ? `${upcomingLabel(nextDay.date, now)}은 ${nextFirst.subject}로 시작해요 (${nextFirst.start}).`
           : '다음 수업일 정보가 없습니다.'}
       </Text>
       <Text style={styles.heroMeta}>{meta}</Text>
     </Card>
+  );
+}
+
+/** 담임시간·점심시간처럼 교시 사이에 끼는 시간 띠 */
+function TimeBandRow({
+  icon,
+  label,
+  time,
+  active,
+  styles,
+}: {
+  icon: ComponentProps<typeof Ionicons>['name'];
+  label: string;
+  time: string;
+  active: boolean;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const c = useColors();
+  return (
+    <View style={[styles.bandRow, active && styles.bandRowActive]}>
+      <View style={styles.bandIcon}>
+        <Ionicons name={icon} size={16} color={active ? c.blue : c.secondaryText} />
+      </View>
+      <View style={styles.bandBody}>
+        <Text style={[styles.bandLabel, active && styles.bandLabelActive]}>{label}</Text>
+        <Text style={styles.bandTime}>{time}</Text>
+      </View>
+      {active ? <Pill label="지금" tone="blue" solid /> : null}
+    </View>
+  );
+}
+
+/** 날짜 목록 맨 아래 — 하교 시각(또는 수업 없는 사유) */
+function DismissalRow({
+  plan,
+  styles,
+}: {
+  plan: DayPlan;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const c = useColors();
+  const noClass = plan.lastPeriod === 0;
+  return (
+    <View style={styles.dismissRow}>
+      <Ionicons
+        name={noClass ? 'information-circle-outline' : 'walk-outline'}
+        size={16}
+        color={c.secondaryText}
+      />
+      <Text style={styles.dismissText}>
+        {noClass ? plan.reason ?? '오늘은 수업이 없어요' : `하교 ${plan.dismissal}`}
+      </Text>
+      {plan.reason && !noClass ? <Text style={styles.dismissReason}>{plan.reason}</Text> : null}
+    </View>
   );
 }
 
@@ -678,6 +870,66 @@ function createStyles(c: Palette) {
       marginTop: 2,
     },
 
+    /* 담임시간·점심시간 띠 */
+    bandRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s12,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: c.separator,
+      backgroundColor: c.inputFill,
+    },
+    bandRowActive: {
+      backgroundColor: c.blueSoft,
+    },
+    bandIcon: {
+      width: 28,
+      alignItems: 'center',
+    },
+    bandBody: {
+      flex: 1,
+      minWidth: 0,
+      flexDirection: 'row',
+      alignItems: 'baseline',
+      gap: spacing.sm,
+      flexWrap: 'wrap',
+    },
+    bandLabel: {
+      ...typography.footnote,
+      fontWeight: '600',
+      color: c.secondaryText,
+    },
+    bandLabelActive: {
+      color: c.blueOnSoft,
+    },
+    bandTime: {
+      ...typography.caption,
+      color: c.secondaryText,
+      fontVariant: ['tabular-nums'],
+    },
+    /* 하교 줄 */
+    dismissRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.s12,
+    },
+    dismissText: {
+      ...typography.footnote,
+      fontWeight: '600',
+      color: c.text,
+    },
+    dismissReason: {
+      ...typography.caption,
+      color: c.secondaryText,
+      marginLeft: 'auto',
+      flexShrink: 1,
+      textAlign: 'right',
+    },
+
     /* 요일별 교시 목록 */
     periodRow: {
       flexDirection: 'row',
@@ -783,6 +1035,11 @@ function createStyles(c: Palette) {
     gridTodayText: {
       color: c.blue,
     },
+    gridDayPlan: {
+      ...typography.caption2,
+      fontWeight: '600',
+      color: c.orangeOnSoft,
+    },
     gridRow: {
       flexDirection: 'row',
       alignItems: 'stretch',
@@ -814,6 +1071,16 @@ function createStyles(c: Palette) {
       paddingHorizontal: 3,
       alignItems: 'center',
       justifyContent: 'center',
+    },
+    gridCellOff: {
+      backgroundColor: 'transparent',
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: c.separator,
+      borderStyle: 'dashed',
+    },
+    gridCellOffText: {
+      ...typography.caption2,
+      color: c.tertiaryText,
     },
     gridCellChanged: {
       borderLeftWidth: 3,

@@ -209,7 +209,8 @@ export default function BoardTeachersScreen() {
               <View style={s.statusRow}>
                 <Ionicons name="school-outline" size={16} color={c.secondaryText} />
                 <Text style={s.statusText}>
-                  {day.classes.length}개 반 · 교사 {day.teachers.length}명 · 1~7교시
+                  {day.classes.length}개 반 · 교사 {day.teachers.length}명 · {periodTimes.length}교시
+                  {periodTimes.length === 7 ? ' (화·목)' : ''}
                 </Text>
               </View>
               <View style={s.statusRow}>

@@ -18,6 +18,7 @@
  */
 
 import { sampleTimetable } from './sample';
+import { PERIOD_TIMES } from './bellSchedule';
 import type {
   AcademicEvent,
   AcademicEventKind,
@@ -34,16 +35,11 @@ const NEIS_BASE_URL = 'https://open.neis.go.kr/hub';
 /** 페이지 크기 — 한 주 시간표(5일 × 7교시 = 35행)와 한 달 학사일정이 한 번에 들어온다 */
 const PAGE_SIZE = 200;
 
-/** 기본 교시 시각 — 학교마다 다르므로 `app.json extra`·관리자 설정으로 덮어쓴다 */
-export const DEFAULT_PERIOD_TIMES: PeriodTime[] = [
-  { period: 1, start: '09:00', end: '09:45' },
-  { period: 2, start: '09:55', end: '10:40' },
-  { period: 3, start: '10:50', end: '11:35' },
-  { period: 4, start: '11:45', end: '12:30' },
-  { period: 5, start: '13:20', end: '14:05' },
-  { period: 6, start: '14:15', end: '15:00' },
-  { period: 7, start: '15:10', end: '15:55' },
-];
+/**
+ * 기본 교시 시각 — 동해중 일과표(`bellSchedule.ts`)와 같은 값이다.
+ * 학교마다 다르면 `classTimetable({ periods })`로 넘겨 덮어쓴다.
+ */
+export const DEFAULT_PERIOD_TIMES: PeriodTime[] = PERIOD_TIMES;
 
 export interface NeisConfig {
   /** 발급받은 인증키 (환경변수 EXPO_PUBLIC_NEIS_API_KEY) */
@@ -193,9 +189,13 @@ export class NeisAdapter {
     toDate: string;
   }): Promise<NeisSource<TimetableSlot[]>> {
     try {
+      const from = compactDate(input.fromDate);
+      const to = compactDate(input.toDate);
       const result = await this.call('misTimetable', {
-        TI_FROM_YMD: compactDate(input.fromDate),
-        TI_TO_YMD: compactDate(input.toDate),
+        // 학년도(AY)는 함께 넘기면 서버가 학기 경계를 정확히 잡는다. 연도를 넘기는 범위면 뺀다.
+        ...(from.slice(0, 4) === to.slice(0, 4) ? { AY: from.slice(0, 4) } : {}),
+        TI_FROM_YMD: from,
+        TI_TO_YMD: to,
         GRADE: String(input.grade),
         CLASS_NM: input.classNm,
       });

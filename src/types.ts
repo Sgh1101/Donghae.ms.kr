@@ -237,6 +237,48 @@ export interface TimetableOverride {
   createdAt: string;
 }
 
+/**
+ * 날짜별 교시 수 (학사일정 · 교사 입력)
+ *
+ * 학사일정 표는 "12/9(수) 4/4/4 기말고사"처럼 날짜마다 학년별 마지막 교시를 알려 준다.
+ * 표의 요일 표기는 틀린 곳이 있어(12/30을 '금' 등) 요일은 반드시 `date`에서 계산한다.
+ */
+export interface DayPeriodOverride {
+  id: string;
+  /** 적용 날짜 YYYY-MM-DD — 요일은 이 날짜에서 계산한다 */
+  date: string;
+  /** null이면 전 학년 공통 */
+  grade: number | null;
+  /** 그날 마지막 교시. 0이면 수업 없는 날(종업식 등) */
+  lastPeriod: number;
+  /** 화면에 같이 보여 줄 사유 (예: '기말고사 4시간') */
+  reason?: string;
+  /** 학사일정 표에서 그대로 옮긴 값인지(true=교사 확인 완료) */
+  verified: boolean;
+  source?: 'academic' | 'teacher';
+}
+
+/** 날짜 하나의 일과 — 담임시간·점심·마지막 교시·하교 시각 */
+export interface DayPlan {
+  date: string;
+  /** 주말·휴일이면 null */
+  weekday: Weekday | null;
+  /** 0~7. 0이면 수업 없음 */
+  lastPeriod: number;
+  /** 실제로 있는 교시만 (1~lastPeriod) */
+  periods: PeriodTime[];
+  /** 담임시간(조회) — 수업일만 */
+  homeroom: { start: string; end: string } | null;
+  /** 점심시간 — 5교시 이후가 있는 날만 */
+  lunch: { start: string; end: string } | null;
+  /** 마지막 교시 종료 시각 = 하교 시각. 수업 없는 날이면 null */
+  dismissal: string | null;
+  reason?: string;
+  /** 'default'면 요일 기본값, 'override'면 학사일정·교사 입력 */
+  source: 'default' | 'override';
+  verified: boolean;
+}
+
 /** 한 학기 학급 시간표 */
 export interface ClassTimetable {
   schoolName: string;
@@ -287,4 +329,6 @@ export interface ResolvedDay {
   currentPeriod?: number;
   nextPeriod?: number;
   changeCount: number;
+  /** 그날 일과 (담임시간·점심·마지막 교시·하교 시각) */
+  plan: DayPlan;
 }
